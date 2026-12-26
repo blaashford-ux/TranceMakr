@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: draft for review; no app code written yet.
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 built, awaiting a listening verdict.
 
 ## Approach
 
