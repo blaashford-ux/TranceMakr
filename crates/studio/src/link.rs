@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::Path;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Serialize, Deserialize)]
@@ -67,42 +67,11 @@ async fn session(mut stream: TcpStream, shared: Shared, token: &str) -> io::Resu
     Ok(())
 }
 
-async fn connect(file: &Path) -> Option<TcpStream> {
+/// A connection to an app that is already running, past the secret check.
+pub async fn connect(file: &Path) -> Option<TcpStream> {
     let address: Address = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
     let mut stream = TcpStream::connect(("127.0.0.1", address.port)).await.ok()?;
     let line = format!("{}\n", address.token);
     stream.write_all(line.as_bytes()).await.ok()?;
     Some(stream)
-}
-
-/// Connector side: join `input`/`output` to the app, starting it if needed.
-pub async fn bridge(
-    file: &Path,
-    start_app: impl FnOnce() -> io::Result<()>,
-    mut input: impl AsyncRead + Unpin,
-    mut output: impl AsyncWrite + Unpin,
-) -> io::Result<()> {
-    let stream = match connect(file).await {
-        Some(stream) => stream,
-        None => {
-            start_app()?;
-            let mut found = None;
-            for _ in 0..80 {
-                tokio::time::sleep(Duration::from_millis(250)).await;
-                found = connect(file).await;
-                if found.is_some() {
-                    break;
-                }
-            }
-            found.ok_or_else(|| {
-                io::Error::other("TranceMakr did not start. Open it and try again.")
-            })?
-        }
-    };
-    let (mut from_app, mut to_app) = stream.into_split();
-    tokio::select! {
-        r = tokio::io::copy(&mut input, &mut to_app) => { r?; }
-        r = tokio::io::copy(&mut from_app, &mut output) => { r?; }
-    }
-    Ok(())
 }

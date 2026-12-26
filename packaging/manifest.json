@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "trancemakr",
   "display_name": "TranceMakr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Make trance from sounds you build yourself, by describing them.",
   "author": { "name": "TranceMakr" },
   "server": {

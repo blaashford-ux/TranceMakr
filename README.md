@@ -5,12 +5,13 @@ See [the design](docs/DESIGN.md) and [the plan](docs/PLAN.md).
 
 ## Install
 
-1. Download `TranceMakr.mcpb`.
-2. Double-click it. Claude Desktop asks to install it; say yes.
-3. In Claude Desktop, say: **"Open TranceMakr and play me the kick."**
+1. Run `TranceMakr-Setup.exe`. Windows may warn that the publisher is unknown: choose
+   **More info**, then **Run anyway**.
+2. Open **TranceMakr** from the Start menu.
+3. Once only, press **Connect to Claude**, then **Install** in Claude Desktop.
 
-The window opens by itself. Claude asks permission the first time it uses each tool.
-Close TranceMakr before installing a newer version.
+After that, open TranceMakr yourself, or ask Claude for a sound and it opens it for you.
+To update, close TranceMakr and run the newer setup, then press Connect to Claude again.
 
 ## Things to try
 

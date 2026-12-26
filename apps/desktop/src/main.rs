@@ -78,6 +78,36 @@ async fn picture(shared: State<'_, Shared>, sound: String) -> Result<String, Str
     .await
 }
 
+/// Hand the bundled connector to Claude Desktop, which asks to install it.
+#[tauri::command]
+fn connect_claude(app: tauri::AppHandle) -> Result<String, String> {
+    let bundle = app
+        .path()
+        .resource_dir()
+        .map_err(|e| e.to_string())?
+        .join("TranceMakr.mcpb");
+    if !bundle.is_file() {
+        return Err("the Claude connector is missing; reinstall TranceMakr".into());
+    }
+    std::process::Command::new("explorer")
+        .arg(&bundle)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok("Opening Claude. Press Install there, then ask it for a sound.".into())
+}
+
+/// Tell the connector where this program is.
+fn remember_location() {
+    if let (Ok(exe), Some(file)) = (std::env::current_exe(), studio::app_path_file()) {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Err(e) = std::fs::write(file, exe.to_string_lossy().as_bytes()) {
+            eprintln!("Claude may not be able to open the app: {e}");
+        }
+    }
+}
+
 fn main() {
     let result = tauri::Builder::default()
         // A second launch just brings the first window forward.
@@ -92,6 +122,7 @@ fn main() {
             let session = Session::open(dir, sound_card::open())?;
             let shared: Shared = Arc::new(Mutex::new(session));
             app.manage(shared.clone());
+            remember_location();
             let link = studio::link_file().ok_or("cannot find your home folder")?;
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = studio::link::serve(shared, &link).await {
@@ -101,7 +132,14 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            view, play, stop, undo, redo, export, picture
+            view,
+            play,
+            stop,
+            undo,
+            redo,
+            export,
+            picture,
+            connect_claude
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

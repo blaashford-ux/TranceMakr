@@ -3,6 +3,7 @@
 
 pub mod link;
 pub mod player;
+pub mod proxy;
 pub mod server;
 pub mod session;
 
@@ -25,6 +26,11 @@ use std::path::PathBuf;
 /// may redirect AppData for programs started by a packaged app such as Claude.
 pub fn link_file() -> Option<PathBuf> {
     Some(dirs::home_dir()?.join(".trancemakr").join("link.json"))
+}
+
+/// Where the app records its own location, so the connector can open it.
+pub fn app_path_file() -> Option<PathBuf> {
+    Some(dirs::home_dir()?.join(".trancemakr").join("app.txt"))
 }
 
 /// Where songs and exports are kept.

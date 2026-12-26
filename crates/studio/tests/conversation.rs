@@ -5,8 +5,10 @@ use rmcp::service::{RoleClient, RunningService};
 use rmcp::ServiceExt;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use studio::player::Silent;
+use studio::proxy::Proxy;
 use studio::server::Server;
 use studio::{Session, Shared};
 
@@ -194,40 +196,54 @@ async fn vague_wrong_and_impossible_requests_are_explained() {
 }
 
 #[tokio::test]
-async fn connector_reaches_the_app_only_with_the_secret() {
-    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+async fn connector_opens_the_app_only_when_a_tool_is_used() {
     let dir = folder("link");
     let file = dir.join("link.json");
     let shared = session(dir.clone());
-    let serve_file = file.clone();
+    let launches = Arc::new(AtomicUsize::new(0));
     let (ready, start) = tokio::sync::oneshot::channel::<()>();
-    // The app only starts when the connector asks for it.
+    let serve_file = file.clone();
     tokio::spawn(async move {
         start.await.unwrap();
         studio::link::serve(shared, &serve_file).await.unwrap();
     });
-    let (mine, theirs) = tokio::io::duplex(1 << 16);
-    let (input, output) = tokio::io::split(theirs);
-    let bridge_file = file.clone();
-    tokio::spawn(async move {
-        let launch = || {
+    let ready = Mutex::new(Some(ready));
+    let count = launches.clone();
+    let proxy = Proxy::new(file.clone(), move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        if let Some(ready) = ready.lock().unwrap().take() {
             ready.send(()).unwrap();
-            Ok(())
-        };
-        studio::link::bridge(&bridge_file, launch, input, output).await
+        }
+        Ok(())
     });
-    let (read, mut write) = tokio::io::split(mine);
-    let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-06-18", "capabilities": {},
-        "clientInfo": {"name": "test", "version": "1"}}});
-    write
-        .write_all(format!("{hello}\n").as_bytes())
-        .await
-        .unwrap();
-    let mut line = String::new();
-    BufReader::new(read).read_line(&mut line).await.unwrap();
-    assert!(line.contains("sound workshop"), "{line}");
+    let (client, server) = tokio::io::duplex(1 << 20);
+    tokio::spawn(async move {
+        let s = proxy.serve(server).await.unwrap();
+        let _ = s.waiting().await;
+    });
+    let c = ().serve(client).await.unwrap();
 
+    // Claude connecting and reading the tool list must not open anything.
+    assert!(c.list_all_tools().await.unwrap().len() >= 19);
+    assert_eq!(launches.load(Ordering::SeqCst), 0);
+    for _ in 0..2 {
+        let (err, text) = call(&c, "get_project", json!({})).await;
+        assert!(!err && text.contains("Sine"), "{text}");
+    }
+    assert_eq!(launches.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_app_refuses_connections_without_the_secret() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let dir = folder("secret");
+    let file = dir.join("link.json");
+    let shared = session(dir.clone());
+    let serve_file = file.clone();
+    tokio::spawn(async move { studio::link::serve(shared, &serve_file).await });
+    while !file.exists() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     let address: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     let port = address["port"].as_u64().unwrap() as u16;
     let mut intruder = tokio::net::TcpStream::connect(("127.0.0.1", port))
@@ -235,7 +251,7 @@ async fn connector_reaches_the_app_only_with_the_secret() {
         .unwrap();
     intruder.write_all(&[b'0'; 65]).await.unwrap();
     intruder
-        .write_all(format!("{hello}\n").as_bytes())
+        .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")
         .await
         .ok();
     let mut got = Vec::new();

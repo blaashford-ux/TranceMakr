@@ -1,13 +1,21 @@
-//! The connector Claude runs. It passes messages between Claude and the app.
+//! The connector Claude runs. It opens TranceMakr only when Claude uses it.
 
+use rmcp::ServiceExt;
 use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use studio::proxy::Proxy;
 
+/// Where the installed app said it was the last time it ran.
 fn app_path() -> io::Result<PathBuf> {
-    let mut path = std::env::current_exe()?;
-    path.set_file_name(format!("trancemakr{}", std::env::consts::EXE_SUFFIX));
-    Ok(path)
+    let missing = || io::Error::other("Install TranceMakr and open it once, then try again.");
+    let file = studio::app_path_file().ok_or_else(missing)?;
+    let path = PathBuf::from(std::fs::read_to_string(file).map_err(|_| missing())?.trim());
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(missing())
+    }
 }
 
 fn start_app() -> io::Result<()> {
@@ -27,15 +35,20 @@ fn start_app() -> io::Result<()> {
     command.spawn().map(drop)
 }
 
+async fn run() -> io::Result<()> {
+    let link =
+        studio::link_file().ok_or_else(|| io::Error::other("cannot find your home folder"))?;
+    let service = Proxy::new(link, start_app)
+        .serve(rmcp::transport::io::stdio())
+        .await
+        .map_err(io::Error::other)?;
+    service.waiting().await.map_err(io::Error::other)?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() {
-    let result = match studio::link_file() {
-        Some(file) => {
-            studio::link::bridge(&file, start_app, tokio::io::stdin(), tokio::io::stdout()).await
-        }
-        None => Err(io::Error::other("cannot find your home folder")),
-    };
-    if let Err(e) = result {
+    if let Err(e) = run().await {
         eprintln!("trancemakr-bridge: {e}");
         std::process::exit(1);
     }

@@ -11,17 +11,29 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --release -- -D warnings
       - run: cargo test --release
-      - run: cargo build --release -p trancemakr-desktop -p trancemakr-bridge
-      - name: Package for Claude Desktop
+      - name: Package the Claude connector
         shell: bash
         run: |
+          cargo build --release -p trancemakr-bridge
           mkdir -p package/server dist
           cp packaging/manifest.json package/
-          cp target/release/trancemakr.exe target/release/trancemakr-bridge.exe package/server/
+          cp target/release/trancemakr-bridge.exe package/server/
           npx --yes @anthropic-ai/mcpb@2 pack package dist/TranceMakr.mcpb
-      - name: Connector opens the app and gets an answer
-        run: python packaging/smoke.py package/server/trancemakr-bridge.exe
+      - name: Build the installer
+        working-directory: apps/desktop
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build --config ../../packaging/installer.json
+      - name: Install it and use it as Claude would
+        shell: bash
+        run: |
+          installer=$(ls target/release/bundle/nsis/*-setup.exe)
+          cp "$installer" dist/TranceMakr-Setup.exe
+          MSYS_NO_PATHCONV=1 ./dist/TranceMakr-Setup.exe /S
+          dir="$LOCALAPPDATA/TranceMakr"
+          ls "$dir"
+          test -f "$dir/TranceMakr.mcpb"
+          python packaging/smoke.py "$dir/trancemakr.exe" package/server/trancemakr-bridge.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: TranceMakr-for-Windows
-          path: dist/TranceMakr.mcpb
+          name: TranceMakr-Setup
+          path: dist/TranceMakr-Setup.exe

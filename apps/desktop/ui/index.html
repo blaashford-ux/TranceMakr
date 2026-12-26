@@ -11,7 +11,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr 250px;gap:
 img{width:100%;border-radius:8px;display:block}ol{padding-left:20px;margin:0}li{margin-bottom:10px}
 </style></head><body>
 <header><div><h1 id="name">TranceMakr</h1><span class="dim">Talk to Claude to make and change sounds.</span></div><span class="sp"></span>
-<button id="loop">Play loop</button><button id="stop">Stop</button></header>
+<button id="connect">Connect to Claude</button><button id="loop">Play loop</button><button id="stop">Stop</button></header>
 <main><section><h2>My sounds</h2><div id="sounds"></div></section>
 <section><h2 id="title"></h2><p class="dim" id="parent"></p><img id="picture" alt="Waveform and frequencies of the selected sound">
 <p><button class="main" id="play">Play sound</button> <button id="before">Play before last change</button> <button id="export">Save as WAV</button></p></section>
@@ -39,6 +39,7 @@ $("play").onclick=()=>run("play",{sound:selected,before:false});
 $("before").onclick=()=>run("play",{sound:selected,before:true});
 $("loop").onclick=()=>run("play",{sound:null,before:false});
 for(const c of["stop","undo","redo"])$(c).onclick=()=>run(c);
+$("connect").onclick=()=>run("connect_claude");
 $("export").onclick=()=>run("export",{sound:selected});
 (async function poll(){try{await refresh()}catch(e){say(e)}setTimeout(poll,600)})();
 </script></body></html>

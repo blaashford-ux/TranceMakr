@@ -35,7 +35,7 @@ fn nothing() -> Value {
     json!({"type": "object", "properties": {}})
 }
 
-fn tools() -> Vec<Tool> {
+pub fn tools() -> Vec<Tool> {
     let list: Vec<(&str, &str, Value)> = vec![
         (
             "get_project",
@@ -154,13 +154,16 @@ fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
     }
 }
 
+pub fn info() -> ServerConfig {
+    ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(GUIDE)
+}
+
 #[derive(Clone)]
 pub struct Server(pub Shared);
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_instructions(GUIDE)
+        info()
     }
 
     async fn list_tools(

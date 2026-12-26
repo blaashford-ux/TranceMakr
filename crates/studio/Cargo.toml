@@ -13,12 +13,9 @@ serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
 tokio.workspace = true
-rmcp.workspace = true
+rmcp = { workspace = true, features = ["client"] }
 base64.workspace = true
 hound.workspace = true
 rtrb.workspace = true
 getrandom.workspace = true
 dirs.workspace = true
-
-[dev-dependencies]
-rmcp = { workspace = true, features = ["client"] }

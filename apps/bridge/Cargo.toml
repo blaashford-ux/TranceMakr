@@ -6,3 +6,4 @@ version.workspace = true
 [dependencies]
 studio.workspace = true
 tokio.workspace = true
+rmcp = { workspace = true, features = ["transport-io"] }
