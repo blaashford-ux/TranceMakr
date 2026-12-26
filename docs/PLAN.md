@@ -1,31 +1,31 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: draft for review; no code written yet.
+Follows [DESIGN.md](DESIGN.md). Status: draft for review; no app code written yet.
 
 ## Approach
 
-The riskiest question is whether it can sound professional, so that is answered first, with audio files and no interface. Each milestone ends with something you can hear or use, and a decision about whether to continue.
+The core experience is "describe a sound, hear it, push it around". It is built and tested first, with the Claude connection early. Each milestone ends with something you can hear or use.
 
 | # | Milestone | What you get | Your part |
 |---|---|---|---|
-| 1 | Sound proof | A 45-second drop as an audio file | Listen. **Go / no-go** |
-| 2 | Whole song | Complete tracks from one command | Judge melody and structure |
-| 3 | Talk to it | A basic app you operate through Claude | Make a track by talking |
-| 4 | Real interface | The screen in the mockup | Use it, report what confuses you |
-| 5 | Finished quality | Mastering, mix checks, export | Blind comparison with real tracks |
-| 6 | Breadth | More sounds and subgenres | Choose the order |
-| 7 | Release | Signed installers and setup guide | Install it fresh |
+| 1 | One wave, many sounds | A short loop, every sound descended from one sine wave | Listen. **Go / no-go on quality** |
+| 2 | Talk to the Sound Lab | Make and reshape sounds by talking to Claude | Make the sounds in your head. **Go / no-go on the idea** |
+| 3 | Sound Lab screen | See the chain, waveform, family tree and steps | Report what confuses you |
+| 4 | Build a track | Patterns, timeline, sections, automation | Finish a whole track |
+| 5 | Finished quality | Mixer, mastering, mix checks, export | Blind comparison with real tracks |
+| 6 | Breadth and help | More tools, styles, optional suggestions | Choose the order |
+| 7 | Release | Signed installers and guide | Install it fresh |
 
 ## Code layout
 
 ```
 crates/
-  dsp/        oscillators, filters, envelopes, effects; no dependencies on the rest
-  engine/     voices, routing, scheduling, live and offline rendering
-  song/       document, commands, history, file format
-  composer/   harmony, melody, bass, drums, arrangement
-  recipes/    sound recipes and the word dictionary, as data files
-  analysis/   loudness, spectrum, clashes, width, plain-English findings
+  dsp/        oscillators, filters, envelopes, gate, effects
+  engine/     sound chains, voices, capture, scheduling, live and offline rendering
+  project/    sounds, family tree, patterns, timeline, commands, history, file format
+  words/      moves and the word dictionary, as data files
+  composer/   optional suggestions
+  analysis/   measurements, waveform and spectrum images, plain findings
   mcp/        tool definitions
   cli/        render and analyse without the app
 apps/
@@ -34,98 +34,77 @@ apps/
 tests/        reference renders and scripted conversations
 ```
 
-## Milestone 1: sound proof
+## Milestone 1: one wave, many sounds
 
-1. Workspace, formatting, linting, and CI on Windows, macOS and Linux.
-2. DSP foundation: parameter smoothing, denormal protection, oversampling, and measurement helpers for the tests.
-3. Band-limited oscillators, noise, sub, supersaw with free-running phases.
-4. Envelopes, LFOs, state-variable filter, driven ladder filter, modulation routing.
-5. Voice handling: polyphony, voice stealing without clicks, glide.
-6. Synthesised kick, clap, closed and open hats, ride, crash.
-7. Trance gate and kick-triggered pump.
-8. Delay, reverb, chorus, saturation, EQ, compressor, basic limiter.
-9. Minimal song format and `cli render`.
-10. A hand-written 16-bar climax at 138 BPM plus an 8-bar build (about 42 seconds, with a tail): kick, bass, chords, lead, arpeggio, pad, riser.
+1. Workspace, linting and CI on Windows, macOS and Linux.
+2. Band-limited sine and basic waves, envelopes (including pitch), filters, distortion, FM with feedback, ring modulation.
+3. Trance gate, kick-triggered pump, delay, reverb, basic limiter.
+4. Sound chains, parent and child sounds, capture, pitch, reverse and slice.
+5. A minimal project file and `cli render`.
+6. From a single sine: kick, bass, clap, hat, cymbal, plucked note, chopped lead, pad and riser, then a 16-bar loop at 138 BPM.
 
-**Done when**
+**Done when** renders are identical between runs, free of clicks and clipping, and unwanted aliasing is at least 60 dB below the note up to C6. You receive each sound, its steps in order, and the loop.
 
-- Unwanted aliasing in a sustained lead is at least 60 dB below the note up to C6, and tuning is within 1 cent.
-- Rendering the same file twice on one platform gives identical audio.
-- The file has no clicks, clipping or invalid samples.
-- You receive the full mix, each part alone, and the lead with and without the gate and pump.
+**Decision:** are these sounds good enough to build on? If not, up to two rounds of work on the sound before going further.
 
-**Decision:** would you believe this came from a real track? If not, up to two focused rounds on sound. If it still fails, switch the synth layer to hosted plugins before building further.
+## Milestone 2: talk to the Sound Lab
 
-## Milestone 2: whole song
+1. Commands and history, with undo, so every change is reversible.
+2. Live playback with safe updates; no memory allocation on the audio thread.
+3. Analysis: pitch, attack, length, brightness, loudness, waveform and spectrum images.
+4. Word dictionary, first 40 words and moves, each tested to shift its measurement the right way.
+5. The sound tools from section 8 of the design, the bridge (local only, token) and the `.mcpb` bundle for Claude Desktop.
+6. A bare window: play, undo, list of sounds.
+7. Scripted conversations as tests, including vague and contradictory requests.
 
-1. Full song document: sections, parts, patterns, automation, seeds, versioning.
-2. Command and history system, with undo and grouping.
-3. Harmony: keys, progressions by mood, smooth voicing.
-4. Motif-based melody generator with rule-based scoring; bass, arpeggio and drum generators.
-5. Arrangement from an energy curve; automatic transitions.
-6. About 25 recipes covering every role in an uplifting track.
-7. Caching of rendered parts.
+**Done when** you can get from a bare tone to a kick and a chopped lead by talking, without using a technical term.
 
-**Done when** 50 songs from different seeds all render, pass the technical checks and match the requested structure. You get five to rate.
+**Decision:** does it feel like telling it what's in your head? If not, fix the conversation before building screens.
 
-**Decision:** do at least two of the five have a theme you'd want developed? If not, stay here.
+## Milestone 3: Sound Lab screen
 
-## Milestone 3: talk to it
+1. Family tree, chain of blocks, controls for each block, switch a block off.
+2. Waveform and spectrum, drawable envelope and gate pattern.
+3. Steps list, Before/After at matched loudness, variation picker.
+4. Autosave, crash recovery, projects.
 
-1. Live playback with safe background updates, and a no-allocation test on the audio thread.
-2. Minimal Tauri window: play, stop, section list, Before/After, undo.
-3. Analysis: loudness, tonal balance, clashes, width, punch, spectrogram image.
-4. Word dictionary, first 40 words, with direction tests.
-5. MCP tools from section 8 of the design, except mastering; revision checks and helpful errors.
-6. Bridge program: localhost only, token, clear message when the app isn't open.
-7. `.mcpb` bundle for Claude Desktop; setup for Claude Code.
-8. Scripted conversations as tests, including vague, contradictory and impossible requests.
+**Done when** every control Claude can set can also be set by hand.
 
-**Done when** you make a complete track without touching a technical control, any request can be undone in one step, and an edit you make mid-conversation isn't overwritten.
+## Milestone 4: build a track
 
-## Milestone 4: real interface
+1. Patterns and a note editor; drum grid.
+2. Timeline with sections, one lane per sound, loops, automation curves, energy ribbon.
+3. Track tools for Claude: patterns, arrangement, automation.
+4. Transitions: risers, falls, impacts, snare rolls.
+5. Caching so a full track plays smoothly.
 
-1. Energy ribbon, part rows, playhead, looping.
-2. Sound panel with six sliders and "Show the real controls".
-3. Clickable gate pattern; simple note editor.
-4. Last-change card, variation picker, history list.
-5. Autosave, crash recovery, project browser.
-6. Keyboard use, screen-reader labels, readable contrast, reduced motion.
-7. First run: a ready-made song playing within a minute, then a guided connection to Claude.
-
-**Done when** someone who has never seen it can play, change and undo without help.
+**Done when** you have made a complete track of your own, start to finish.
 
 ## Milestone 5: finished quality
 
-1. Full channel strips, groups, sends and master chain.
+1. Mixer with channel strips, groups, sends and master chain.
 2. True-peak limiter and loudness targets, checked against an independent tool.
-3. Mix check with plain findings and suggested fixes.
-4. Optional reference-track comparison: measured on your machine, never copied into the song.
-5. Export to WAV, FLAC and separate parts.
+3. Mix check in plain language; optional reference-track comparison.
+4. Export to WAV, FLAC and separate parts.
 
-**Done when** exports land within 0.5 LU of the target and below the peak ceiling, and in a loudness-matched blind comparison you don't reliably pick TranceMakr as the amateur track.
+**Done when** exports meet the targets and, in a loudness-matched blind comparison, you don't reliably pick yours as the amateur track.
 
-## Milestone 6: breadth
+## Milestone 6: breadth and help
 
-In whatever order you prefer: progressive, psy, tech and classic/acid styles; wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and shimmer; a larger dictionary; defaults that learn from your picks; MIDI export.
-
-Each new sound ships with recipes, dictionary support, tests and a demo.
+Wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and shimmer; more words; defaults that learn your taste; optional melody and structure suggestions; other trance styles; MIDI export.
 
 ## Milestone 7: release
 
-1. Windows and macOS installers, signed so the system doesn't warn about them. Both platforms' signing costs money, and the accounts must be yours.
-2. Updates, version migration, licence notices.
-3. Plain-language guide with example prompts.
-4. Trial on clean machines.
+Signed Windows and macOS installers (the signing accounts are yours and cost money), updates, licence notices, plain-language guide, trial on clean machines.
 
 ## Working rules
 
-- Tests are written alongside each part, and reference renders change only when you approve the new sound.
-- Performance budget: a full song plays using under half of one core on a mid-range laptop, and exports at least four times faster than real time.
-- Every milestone produces audio for you to review, because listening is the one check that can't be automated.
+- Tests are written alongside each part; reference renders change only when you approve the new sound.
+- A full track plays using under half of one core on a mid-range laptop.
+- Every milestone produces audio for you to judge.
 
 ## Needed from you
 
-- **Before milestone 1:** three to five favourite tracks (names are enough), and good headphones or speakers for reviews.
-- **By milestone 3:** Claude Desktop on your computer, and whether that is Windows or macOS.
-- **Before release:** a choice of licence. The GitHub repository is currently public, and without a licence others can see the code but have no right to reuse it.
+- **Before milestone 1:** the two videos if you can find them, or a few favourite tracks.
+- **By milestone 2:** Claude Desktop, and whether your computer is Windows or macOS.
+- **Before release:** a licence choice. The repository is currently public.

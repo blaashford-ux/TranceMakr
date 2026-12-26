@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TranceMakr Sound Lab mockup</title>
+<style>
+:root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454;--sea:#58b8ae}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif;min-width:1180px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}button:hover{border-color:var(--dim)}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+header{display:flex;align-items:center;gap:18px;padding:14px 24px;border-bottom:1px solid var(--line)}h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 12px}.dim{color:var(--dim)}.sp{flex:1}
+#play{background:var(--sun);color:#20170a;border:0;font-weight:600;width:110px}[aria-current=page]{background:#24343b}
+main{display:grid;grid-template-columns:230px 1fr 300px;gap:18px;padding:18px 24px}.p{background:var(--panel);border-radius:10px;padding:16px 18px;min-width:0}
+#tree button{display:block;width:100%;text-align:left;border:0;padding:6px 8px}#tree button[aria-pressed=true]{background:#2a3d45;font-weight:600}
+svg{display:block;width:100%}#wave{height:220px;background:#0c1316;border-radius:8px}
+.chain{display:flex;gap:8px;margin:16px 0}.blk{flex:1;text-align:left;padding:10px;min-height:76px}.blk b{display:block}.blk[aria-pressed=true]{border-color:var(--sun);background:#2a3d45}.blk.off{opacity:.4}
+.sl label{display:grid;grid-template-columns:190px 1fr 74px;gap:12px;align-items:center;margin:9px 0}input[type=range]{accent-color:var(--sun);width:100%}
+ol{padding-left:18px;margin:0}li{margin-bottom:14px}q{display:block}
+</style></head><body>
+<header><button id="play">Play sound</button><div><h1>Chopped lead</h1><span class="dim">made from Sine</span></div><span class="sp"></span><button aria-current="page">Sound Lab</button><button>Track</button><button>Mix</button></header>
+<main><section class="p"><h2>My sounds</h2><div id="tree"></div></section>
+<section class="p"><svg id="wave" viewBox="0 0 640 100" preserveAspectRatio="none" role="img" aria-label="Waveform of the sound"><path id="path" stroke="#58b8ae" stroke-width="1" fill="none" vector-effect="non-scaling-stroke"/></svg>
+<div class="chain" id="chain"></div><div class="p" style="border:1px solid var(--line)"><div style="display:flex"><h2 id="bn"></h2><span class="sp"></span><button id="bypass">Turn this block off</button></div><div class="sl" id="sl"></div></div></section>
+<section class="p"><h2>Steps</h2><ol><li><q>Start with a pure tone.</q><span class="dim">Sine wave</span></li><li><q>Make it swell in slowly.</q><span class="dim">Longer attack</span></li><li><q>Thicker, like a crowd of them.</q><span class="dim">Seven slightly out-of-tune copies</span></li><li><q>Chop it into a gallop.</q><span class="dim">Gate, three hits per beat</span></li><li><q>Give it a big empty room.</q><span class="dim">Long reverb</span></li></ol><button>Go back a step</button></section></main>
+<script>
+const $=i=>document.getElementById(i);
+const T=[["Sine",0],["Kick",1],["Bass",2],["Cymbal",1],["Hat",2],["Chopped lead",1],["Riser",2]];
+const B=[["Start","Thick tone",[["Number of copies",70,v=>Math.max(1,Math.round(v/10))],["How out of tune",35,v=>v+" %"],["Pitch",50,v=>Math.round((v-50)/2)+" st"]]],
+["Shape","Slow swell",[["Time to arrive (attack)",45,v=>v*12+" ms"],["Fall-off (decay)",40,v=>v*10+" ms"],["Held level (sustain)",80,v=>v+" %"],["Fade out (release)",50,v=>v*16+" ms"]]],
+["Chop","Gallop",[["Depth of the chop",90,v=>v+" %"],["Softness of edges",18,v=>v/5+" ms"]]],
+["Colour","Warm filter",[["Brightness (cutoff)",62,v=>Math.round(80*Math.pow(2,v/12.5))+" Hz"],["Edge (resonance)",25,v=>v+" %"]]],
+["Space","Big room",[["Room size",75,v=>v+" %"],["How much room",35,v=>v+" %"]]]];
+let cur=2;const off=new Set;
+T.forEach(([n,d])=>{const b=document.createElement("button");b.textContent=n;b.style.paddingLeft=8+d*18+"px";b.setAttribute("aria-pressed",n=="Chopped lead");b.onclick=()=>[...$("tree").children].forEach(c=>c.setAttribute("aria-pressed",c===b));$("tree").append(b)});
+function wave(){const v=i=>B[i[0]][2][i[1]][1];let d="";for(let x=0;x<640;x++){const t=x/640;let a=off.has(1)?1:Math.min(1,t/(v([1,0])/100*.6+.005));if(!off.has(2)){const s=(t*16)%4;if(!(s<.8||(s>2&&s<2.8)||(s>3&&s<3.8)))a*=1-v([2,0])/100}let y=Math.sin(x*.9)+(off.has(0)?0:.5*Math.sin(x*.93*2)+.3*Math.sin(x*.87*3));if(!off.has(4))a=Math.max(a,v([4,1])/400);d+=(x?"L":"M")+x+" "+(50-y*a*26).toFixed(1)}$("path").setAttribute("d",d)}
+function draw(){$("chain").innerHTML="";B.forEach(([n,s],i)=>{const b=document.createElement("button");b.className="blk"+(off.has(i)?" off":"");b.innerHTML=`<b>${n}</b><span class="dim">${off.has(i)?"Off":s}</span>`;b.setAttribute("aria-pressed",i==cur);b.onclick=()=>{cur=i;draw()};$("chain").append(b)});
+$("bn").textContent=B[cur][0]+": "+B[cur][1];$("bypass").textContent=off.has(cur)?"Turn this block on":"Turn this block off";$("sl").innerHTML="";B[cur][2].forEach(c=>{const l=document.createElement("label");l.innerHTML=`${c[0]}<input type="range" value="${c[1]}"><span class="dim">${c[2](c[1])}</span>`;const r=l.querySelector("input");r.oninput=()=>{c[1]=+r.value;l.lastChild.textContent=c[2](c[1]);wave()};$("sl").append(l)});wave()}
+$("bypass").onclick=()=>{off.has(cur)?off.delete(cur):off.add(cur);draw()};draw();
+</script></body></html>
