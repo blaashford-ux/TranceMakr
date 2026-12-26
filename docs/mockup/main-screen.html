@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TranceMakr main screen mockup</title>
+<style>
+:root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454;--sea:#58b8ae}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif;min-width:1180px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--dim)}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+header{display:flex;align-items:center;gap:18px;padding:14px 24px;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0;font-weight:600}h2{font-size:16px;margin:0;font-weight:600}.dim{color:var(--dim)}
+#play{background:var(--sun);color:#20170a;border:0;font-weight:600;width:86px}.sp{flex:1}
+.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sea);margin-right:8px}
+main{padding:18px 24px}.song{position:relative;display:grid;grid-template-columns:104px 1fr}
+#ribbon{height:118px;width:100%;display:block}.secs{display:flex}.secs button{border:0;border-left:1px solid var(--line);border-radius:0;text-align:left;padding:5px 8px;font-size:13px;overflow:hidden;white-space:nowrap}
+.secs button[aria-pressed=true]{background:#24343b}
+.name{border:0;text-align:left;padding:0 10px;height:33px;border-radius:7px 0 0 7px}.name[aria-pressed=true]{background:#24343b;font-weight:600}
+.lane{display:flex;height:33px;padding:3px 0;border-top:1px solid #1d2a30}.clip{margin-right:2px;border-radius:3px}
+#head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
+.low{display:grid;grid-template-columns:1.45fr 1.15fr .9fr;gap:18px;margin-top:18px}.p{background:var(--panel);border-radius:10px;padding:16px 18px}
+.row{display:flex;align-items:center;gap:10px}.sl{display:grid;grid-template-columns:1fr 1fr;gap:8px 26px;margin:14px 0 16px}
+.sl label{display:grid;grid-template-columns:88px 1fr;align-items:center}input{accent-color:var(--sun);width:100%}
+#gate{display:flex;gap:4px;margin-top:8px}#gate button{flex:1;height:34px;padding:0;border-radius:4px}#gate button[aria-pressed=true]{background:var(--sea);border-color:var(--sea)}#gate button:nth-child(4n+1){margin-left:5px}
+q{display:block;font-size:18px;line-height:1.35;margin:10px 0}ul{margin:8px 0 14px;padding-left:18px}li{margin:4px 0}
+.ab{display:inline-flex;border:1px solid var(--line);border-radius:7px}.ab button{border:0}.ab button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.chk{list-style:none;padding:0}.chk li{padding:7px 0;border-top:1px solid var(--line)}.warn{color:var(--sun)}
+</style></head><body>
+<header><button id="play">Play</button><div><h1>First Light</h1><span class="dim">A minor, 138 BPM, 6:30</span></div><span id="time" class="dim"></span><span class="sp"></span><span class="on">Claude is connected</span><button>History</button><button>Export</button></header>
+<main><div class="song" id="song"><span class="dim" style="padding:46px 10px">Energy</span><svg id="ribbon" preserveAspectRatio="none" viewBox="0 0 224 100" aria-label="Energy across the song"></svg><span></span><div class="secs" id="secs"></div><div id="head"></div></div>
+<div class="low"><section class="p"><div class="row"><h2 id="pn">Lead</h2><span class="dim">Soaring supersaw</span><span class="sp"></span><button>Show the real controls</button></div><div class="sl" id="sl"></div><div>Stutter pattern <span class="dim">one bar; click to change the rhythm</span></div><div id="gate"></div></section>
+<section class="p"><h2>Last change</h2><q>The lead is too harsh. Warmer, and make it stutter in the breakdown.</q><ul class="dim"><li>Rolled off the sharpest highs</li><li>Added a little body</li><li>Chopped the held notes from bar 97</li></ul><div class="row"><div class="ab"><button aria-pressed="false">Before</button><button aria-pressed="true">After</button></div><span class="dim">Same loudness</span><span class="sp"></span><button>Undo</button></div></section>
+<section class="p"><h2>Mix check</h2><ul class="chk"><li>Kick and bass are clear of each other</li><li>Loud enough for a club</li><li class="warn">The pad is crowding the lead in the climax</li></ul><span class="dim">Ask Claude to fix it, or lower Pad yourself.</span></section></div></main>
+<script>
+const $=i=>document.getElementById(i),S=[["Intro",32,3],["Groove",32,5],["Break",16,3],["Groove 2",16,6],["Main breakdown",48,2],["Build",16,8],["Climax",32,10],["Outro",32,3]];
+const P={Kick:"11010011",Bass:"01010011",Drums:"11010111",Chords:"00111110",Lead:"00001110",Pluck:"01011110",Pad:"00101110",Effects:"10111111"};
+const press=(els,e)=>els.forEach(b=>b.setAttribute("aria-pressed",b===e));let pos=122,on=false;
+let x=0,pts=[[0,8]];S.forEach(([n,l,e],i)=>{const y=e*8.6+6;pts.push([x+4,n=="Build"?40:y],[x+l-2,n=="Main breakdown"?42:n=="Outro"?8:y]);const b=document.createElement("button"),s=x;b.style.flex=l+" 0 0";b.style.width=0;b.textContent=n;b.title=n;b.setAttribute("aria-pressed",n=="Main breakdown");b.onclick=()=>{press([...$("secs").children],b);pos=s;draw()};$("secs").append(b);x+=l});
+$("ribbon").innerHTML='<defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1d4a50"/><stop offset=".5" stop-color="#58b8ae"/><stop offset="1" stop-color="#ffb454"/></linearGradient></defs><path fill="url(#g)" d="M0 100 '+pts.map(p=>"L"+p[0]+" "+(100-p[1])).join(" ")+' L224 100Z"/>';
+Object.entries(P).forEach(([n,m])=>{const b=document.createElement("button");b.className="name";b.textContent=n;b.setAttribute("aria-pressed",n=="Lead");b.onclick=()=>{press([...document.querySelectorAll(".name")],b);$("pn").textContent=n};const d=document.createElement("div");d.className="lane";S.forEach(([,l,e],i)=>{const c=document.createElement("div");c.className="clip";c.style.cssText=`flex:${l} 0 0;background:${m[i]=="1"?`color-mix(in srgb,#ffb454 ${e>7?e*8:0}%,#3f858050)`:"none"}`;d.append(c)});$("song").insertBefore(b,$("head"));$("song").insertBefore(d,$("head"))});
+[["Brightness",46],["Warmth",68],["Width",80],["Grit",22],["Space",61],["Movement",40]].forEach(([n,v])=>$("sl").insertAdjacentHTML("beforeend",`<label>${n}<input type="range" value="${v}"></label>`));
+[..."1011011010110111"].forEach((v,i)=>{const b=document.createElement("button");b.setAttribute("aria-label","Step "+(i+1));b.setAttribute("aria-pressed",v=="1");b.onclick=()=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!="true");$("gate").append(b)});
+const ab=[...document.querySelectorAll(".ab button")];ab.forEach(b=>b.onclick=()=>press(ab,b));
+function draw(){const w=$("song").clientWidth-104;$("head").style.left=104+w*pos/224+"px";const t=Math.floor(pos*240/138);$("time").textContent=Math.floor(t/60)+":"+String(t%60).padStart(2,"0")}
+$("play").onclick=()=>{on=!on;$("play").textContent=on?"Pause":"Play"};let last=0;(function f(t){if(on){pos=(pos+(t-last)/1000*138/240)%224;draw()}last=t;requestAnimationFrame(f)})(0);onresize=draw;draw();
+</script></body></html>
