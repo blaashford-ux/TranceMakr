@@ -11,6 +11,7 @@ fn project(base: &[Op]) -> Project {
         name: "t".into(),
         bpm: 138.0,
         bars: 4,
+        sections: vec![],
         sounds: vec![Sound {
             name: "s".into(),
             from: None,

@@ -1,5 +1,5 @@
 use dsp::osc::Tables;
-use engine::{audition, patch::Patch, render, voice, CEILING, SAMPLE_RATE};
+use engine::{audition, patch::Patch, render, voice, Options, CEILING, SAMPLE_RATE};
 use project::{Op, Project, Wave};
 use rustfft::{num_complex::Complex, FftPlanner};
 
@@ -129,8 +129,8 @@ fn every_sound_descends_from_the_sine() {
 #[test]
 fn loop_is_repeatable_and_never_clips() {
     let project = demo();
-    let a = render(&project, "Kick").unwrap().audio;
-    let b = render(&project, "Kick").unwrap().audio;
+    let a = render(&project, &Options::default()).unwrap().audio;
+    let b = render(&project, &Options::default()).unwrap().audio;
     assert_eq!(a, b);
     assert!(a.iter().flatten().all(|v| v.is_finite()));
     assert!(dsp::peak(&a) <= CEILING + 1e-4);
@@ -145,4 +145,50 @@ fn bad_projects_are_explained() {
         .unwrap_err()
         .contains("descends from itself"));
     assert!(project::note_number("H2").is_err());
+}
+
+fn rms(audio: &[[f32; 2]]) -> f32 {
+    (audio.iter().map(|s| s[0] * s[0] + s[1] * s[1]).sum::<f32>() / (2 * audio.len()) as f32).sqrt()
+}
+
+#[test]
+fn a_section_sounds_the_same_alone_as_in_the_whole_track() {
+    let project = demo();
+    let whole = render(&project, &Options::default()).unwrap().audio;
+    let drop = Options {
+        bars: Some((9, 16)),
+        ..Default::default()
+    };
+    let part = render(&project, &drop).unwrap().audio;
+    let at = (8.0 * 240.0 / project.bpm * SAMPLE_RATE as f32) as usize;
+    let difference = 20.0 * (rms(&part) / rms(&whole[at..at + part.len()])).log10();
+    assert!(difference.abs() < 0.3, "{difference:.2} dB apart");
+}
+
+#[test]
+fn ramps_and_sections_move_the_music() {
+    let mut project = demo();
+    let drop = |p: &Project| {
+        let options = Options {
+            bars: Some((9, 16)),
+            ..Default::default()
+        };
+        render(p, &options).unwrap().audio
+    };
+    let before = rms(&drop(&project));
+    for t in &mut project.tracks {
+        t.ramps.push(project::Ramp {
+            section: "Drop".into(),
+            what: project::Automate::Level,
+            from: -20.0,
+            to: -20.0,
+        });
+    }
+    assert!(rms(&drop(&project)) < before * 0.3);
+
+    // Lengthening the build moves the drop's parts along with it.
+    project.sections[0].bars = 12;
+    assert_eq!(project.total_bars(), 20);
+    let part = project.tracks[0].parts[0].clone();
+    assert_eq!(project.part_bars(&part), Some((13, 20)));
 }

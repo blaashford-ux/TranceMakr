@@ -1,11 +1,13 @@
 //! The open project and everything that can be done to it.
 
+pub mod track;
+
 use crate::player::Output;
 use analysis::{measure, Measures};
 use dsp::Stereo;
 use engine::patch::Patch;
 use engine::SAMPLE_RATE;
-use project::{Block, Op, Project, Sound, Step};
+use project::{Block, Op, Project, Section, Sound, Step};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -144,8 +146,10 @@ pub struct Named {
 
 #[derive(Deserialize, JsonSchema, Default)]
 pub struct Play {
-    /// A sound to play. Omit to play the loop.
+    /// A sound to play on its own. Omit to play the track.
     pub sound: Option<String>,
+    /// One section of the track, repeating. Omit for the whole track.
+    pub section: Option<String>,
     /// "before" plays it as it was before the last change.
     #[serde(default)]
     pub before: bool,
@@ -179,7 +183,7 @@ pub struct ChooseVariation {
 
 #[derive(Deserialize, JsonSchema, Default)]
 pub struct Export {
-    /// A sound to export. Omit to export the loop.
+    /// A sound to export. Omit to export the whole track.
     pub sound: Option<String>,
 }
 
@@ -216,25 +220,36 @@ fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
+fn blank_sound(name: &str, note: &str) -> Sound {
+    Sound {
+        name: name.into(),
+        from: None,
+        note: note.into(),
+        beats: 1.0,
+        off: Vec::new(),
+        steps: Vec::new(),
+    }
+}
+
 fn blank(name: &str) -> Project {
+    let mut sine = blank_sound("Sine", "A3");
+    sine.steps.push(Step {
+        say: "Start with a pure tone".into(),
+        ops: vec![Op::Wave {
+            wave: project::Wave::Sine,
+        }],
+    });
     Project {
         version: 1,
         name: name.into(),
         bpm: 138.0,
-        bars: 16,
-        sounds: vec![Sound {
-            name: "Sine".into(),
-            from: None,
-            note: "A3".into(),
-            beats: 1.0,
-            off: Vec::new(),
-            steps: vec![Step {
-                say: "Start with a pure tone".into(),
-                ops: vec![Op::Wave {
-                    wave: project::Wave::Sine,
-                }],
-            }],
+        bars: 8,
+        sections: vec![Section {
+            name: "Loop".into(),
+            bars: 8,
+            energy: 5,
         }],
+        sounds: vec![sine],
         tracks: Vec::new(),
     }
 }
@@ -736,7 +751,10 @@ impl Session {
             ));
         }
         if self.project.tracks.iter().any(|t| t.sound == a.sound) {
-            return Err(format!("'{}' is used in the loop", a.sound));
+            return Err(format!(
+                "'{}' is used in the track; take it out with clear_pattern first",
+                a.sound
+            ));
         }
         let mut after = self.project.clone();
         after.sounds.retain(|s| s.name != a.sound);
@@ -770,30 +788,27 @@ impl Session {
             self.start_playing(audio, false);
             return Ok(format!("Playing variation {n}: {label}").into());
         }
-        let past = if a.before {
-            let last = self.history.undo.last().ok_or("nothing has changed yet")?;
-            Some((last.before.clone(), last.sound.clone()))
-        } else {
-            None
-        };
-        let project = past.as_ref().map_or(&self.project, |(p, _)| p);
         let when = if a.before { "as it was before" } else { "now" };
-        match a.sound {
-            Some(name) => {
-                project.sound(&name)?;
-                let audio = engine::audition(project, &name, None)?;
-                self.start_playing(audio, false);
-                Ok(format!("Playing {name} {when}.").into())
+        let Some(name) = a.sound else {
+            self.play_track(a.before, a.section.as_deref(), a.section.is_some())?;
+            let what = a.section.unwrap_or_else(|| "the whole track".into());
+            return Ok(format!("Playing {what} {when}.").into());
+        };
+        let project = match a.before {
+            true => {
+                &self
+                    .history
+                    .undo
+                    .last()
+                    .ok_or("nothing has changed yet")?
+                    .before
             }
-            None => {
-                if project.tracks.is_empty() {
-                    return Err("this project has no loop yet; name a sound to play".into());
-                }
-                let audio = engine::render(project, "Kick")?.audio;
-                self.start_playing(audio, true);
-                Ok(format!("Playing the loop {when}, repeating until stopped.").into())
-            }
-        }
+            false => &self.project,
+        };
+        project.sound(&name)?;
+        let audio = engine::audition(project, &name, None)?;
+        self.start_playing(audio, false);
+        Ok(format!("Playing {name} {when}.").into())
     }
 
     pub fn stop(&mut self) -> Outcome {
@@ -921,11 +936,11 @@ impl Session {
             }
             None => {
                 if self.project.tracks.is_empty() {
-                    return Err("this project has no loop yet; name a sound to export".into());
+                    return Err("the track is empty; name a sound to export".into());
                 }
                 (
-                    "loop".to_string(),
-                    engine::render(&self.project, "Kick")?.audio,
+                    "track".to_string(),
+                    engine::render(&self.project, &engine::Options::default())?.audio,
                 )
             }
         };
@@ -983,6 +998,7 @@ impl Session {
             .map(|s| serde_json::json!({"said": s.say}))
             .collect();
         let variations: Vec<_> = self.variations.iter().map(|v| &v.label).collect();
+        let sections: Vec<_> = self.project.sections.iter().collect();
         serde_json::json!({
             "project": self.project.name,
             "projects": self.project_names(),
@@ -990,6 +1006,8 @@ impl Session {
             "revision": self.revision,
             "playing": self.output.is_playing(),
             "has_loop": !self.project.tracks.is_empty(),
+            "sections": sections,
+            "lanes": self.project.tracks,
             "sounds": sounds,
             "selected": selected.map(|s| &s.name),
             "from": selected.and_then(|s| s.from.as_ref()),

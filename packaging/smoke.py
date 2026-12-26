@@ -45,13 +45,16 @@ try:
     reply(1)
     send({"method": "notifications/initialized"})
     send({"id": 2, "method": "tools/list"})
-    assert len(reply(2)["tools"]) >= 19
+    assert len(reply(2)["tools"]) >= 27
     time.sleep(3)
     assert not running(), "connecting opened the app"
     send({"id": 3, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}})
     text = reply(3)["content"][0]["text"]
     assert "Sine" in text, text
     assert running()
+    send({"id": 4, "method": "tools/call", "params": {"name": "get_track", "arguments": {}}})
+    track = reply(4)["content"][0]["text"]
+    assert "sections" in track, track
     print("ok:", text)
 finally:
     watchdog.cancel()

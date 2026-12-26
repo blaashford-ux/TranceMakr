@@ -63,7 +63,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let mix = engine::render(&project, "Kick")?;
+    let mix = engine::render(
+        &project,
+        &engine::Options {
+            keep_tracks: true,
+            ..Default::default()
+        },
+    )?;
     fs::create_dir_all(out.join("tracks"))?;
     for (name, audio) in &mix.tracks {
         write(

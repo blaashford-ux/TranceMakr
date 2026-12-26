@@ -1,5 +1,6 @@
 //! The tools Claude sees.
 
+use crate::session::track::*;
 use crate::session::*;
 use crate::{lock, Shared};
 use base64::Engine;
@@ -25,7 +26,14 @@ How to work:
 - When a request is vague or could mean two things, use make_variations and let them pick.
 - You cannot hear. Use the measurements and analyze's picture to check, and never claim something sounds good.
 - Talk about what it sounds like, not about controls, unless they ask.
-- Building new tracks and patterns is not available yet; only the demo project has a loop.";
+
+Building a track:
+- get_track first. Start small: one section with kick and bass, then grow it.
+- write_pattern with `steps` for drums and bass rhythms, `notes` for melodies and chords. Keep bass off the kick's beats.
+- set_arrangement lays out sections (trance usually uses multiples of 8 bars: intro, groove, breakdown, build, drop, outro). Then write patterns into each.
+- automate gives movement: open a lowpass through a build. add_transition places risers, rolls and booms.
+- Ask for their ideas first. Offer a melody or bassline only if they want one, or as variations.
+- Sounds whose names contain \"kick\" make the others duck, if their pump is on.";
 
 fn schema<T: JsonSchema>() -> Value {
     serde_json::to_value(schemars::schema_for!(T)).unwrap_or_else(|_| json!({"type": "object"}))
@@ -82,6 +90,14 @@ pub fn tools() -> Vec<Tool> {
             "Delete a sound (undo restores it).",
             schema::<DeleteSound>(),
         ),
+        ("get_track", "Sections, which sounds play where, levels and changes over time.", nothing()),
+        ("get_pattern", "The notes a sound plays in a section.", schema::<GetPattern>()),
+        ("set_arrangement", "Lay out, rename, resize or reorder the sections, and set tempo.", schema::<SetArrangement>()),
+        ("write_pattern", "Set what a sound plays in a section, and hear it.", schema::<WritePattern>()),
+        ("clear_pattern", "Take a sound out of a section or the whole track.", schema::<ClearPattern>()),
+        ("set_mix", "Volume and left-right position of a sound in the track.", schema::<SetMix>()),
+        ("automate", "Change volume or brightness steadily through a section.", schema::<SetRamp>()),
+        ("add_transition", "Add a riser, fall, impact, roll or reverse cymbal around a section.", schema::<AddTransition>()),
         (
             "analyze",
             "Measurements and a picture of one note of a sound.",
@@ -89,7 +105,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         (
             "play",
-            "Play a sound, the loop, the version before the last change, or a variation.",
+            "Play a sound, a section, the whole track, the version before the last change, or a variation.",
             schema::<Play>(),
         ),
         ("stop", "Stop playing.", nothing()),
@@ -118,7 +134,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         (
             "export",
-            "Write a sound or the loop to a WAV file in the projects folder.",
+            "Write a sound or the whole track to a WAV file in the projects folder.",
             schema::<Export>(),
         ),
     ];
@@ -145,6 +161,14 @@ pub fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
         "remove_step" => session.remove_step(args(input)?),
         "set_block" => session.set_block(args(input)?),
         "delete_sound" => session.delete_sound(args(input)?),
+        "get_track" => session.get_track(),
+        "get_pattern" => session.get_pattern(args(input)?),
+        "set_arrangement" => session.set_arrangement(args(input)?),
+        "write_pattern" => session.write_pattern(args(input)?),
+        "clear_pattern" => session.clear_pattern(args(input)?),
+        "set_mix" => session.set_mix(args(input)?),
+        "automate" => session.automate(args(input)?),
+        "add_transition" => session.add_transition(args(input)?),
         "analyze" => session.analyze(args(input)?),
         "play" => session.play(args(input)?),
         "stop" => session.stop(),

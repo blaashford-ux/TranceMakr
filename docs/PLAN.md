@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 and 3 built, awaiting trial. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2, 3 and 4 built, awaiting trial. **Windows only.**
 
 ## Approach
 
@@ -76,7 +76,7 @@ tests/        reference renders and scripted conversations
 2. Timeline with sections, one lane per sound, loops, automation curves, energy ribbon.
 3. Track tools for Claude: patterns, arrangement, automation.
 4. Transitions: risers, falls, impacts, snare rolls.
-5. Caching so a full track plays smoothly.
+5. Caching so a full track plays smoothly. *Not done: a six-minute track takes about 8 seconds to prepare on a 4-core machine, and one section about a second. Add caching if that gets in the way.*
 
 **Done when** you have made a complete track of your own, start to finish.
 

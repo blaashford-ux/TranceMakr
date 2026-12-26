@@ -9,7 +9,11 @@ pub struct Project {
     pub version: u32,
     pub name: String,
     pub bpm: f32,
+    /// Length when there are no sections.
     pub bars: u32,
+    /// The arrangement, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
     pub sounds: Vec<Sound>,
     pub tracks: Vec<Track>,
 }
@@ -167,6 +171,16 @@ pub enum Op {
     },
 }
 
+/// A stretch of the track, such as an intro or a drop.
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
+pub struct Section {
+    pub name: String,
+    pub bars: u32,
+    /// 1 (calm) to 10 (everything). For the picture of the track's shape.
+    #[serde(default = "middling")]
+    pub energy: u8,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Track {
     pub sound: String,
@@ -174,18 +188,119 @@ pub struct Track {
     #[serde(default)]
     pub pan: f32,
     pub parts: Vec<Part>,
+    /// Changes over time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ramps: Vec<Ramp>,
 }
 
-/// A pattern repeated from bar `from` through bar `to` (both included).
+/// A pattern repeated through a section, or through bars of the whole track.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Part {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// First and last bar (both included), counted within the section.
+    /// Zero for `to` means the end of the section.
+    #[serde(default = "one_bar")]
     pub from: u32,
+    #[serde(default)]
     pub to: u32,
     /// Bars in one pass of the pattern.
     #[serde(default = "one_bar")]
     pub every: u32,
     /// [start in sixteenths, length in sixteenths, note, strength 0..1]
     pub notes: Vec<(f32, f32, String, f32)>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Automate {
+    /// Volume, in decibels relative to the track's level.
+    Level,
+    /// Only what is below this many hertz gets through: opening it brightens.
+    Lowpass,
+    /// Only what is above this many hertz gets through: raising it thins.
+    Highpass,
+}
+
+/// A steady change from the start to the end of a section.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Ramp {
+    pub section: String,
+    pub what: Automate,
+    pub from: f32,
+    pub to: f32,
+}
+
+impl Project {
+    /// Older files have bar ranges and no sections: give them one.
+    fn add_missing_section(&mut self) {
+        if !self.sections.is_empty() || !(1..=128).contains(&self.bars) {
+            return;
+        }
+        self.sections.push(Section {
+            name: "Loop".into(),
+            bars: self.bars,
+            energy: 5,
+        });
+        for part in self.tracks.iter_mut().flat_map(|t| &mut t.parts) {
+            part.section.get_or_insert_with(|| "Loop".into());
+        }
+    }
+}
+
+impl Ramp {
+    pub fn check(&self) -> Result<(), String> {
+        let (lo, hi) = match self.what {
+            Automate::Level => (-60.0, 12.0),
+            Automate::Lowpass | Automate::Highpass => (20.0, 20_000.0),
+        };
+        for v in [self.from, self.to] {
+            if !(v.is_finite() && (lo..=hi).contains(&v)) {
+                return Err(format!("{:?} goes from {lo} to {hi}, not {v}", self.what));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub const MAX_BARS: u32 = 512;
+
+impl Project {
+    pub fn total_bars(&self) -> u32 {
+        if self.sections.is_empty() {
+            self.bars
+        } else {
+            self.sections
+                .iter()
+                .fold(0, |n, s| n.saturating_add(s.bars))
+        }
+    }
+
+    /// First bar (counting from 1) and length of a section.
+    pub fn span(&self, section: &str) -> Option<(u32, u32)> {
+        let mut first = 1;
+        for s in &self.sections {
+            if s.name == section {
+                return Some((first, s.bars));
+            }
+            first += s.bars;
+        }
+        None
+    }
+
+    /// The bars of the whole track that a part covers.
+    pub fn part_bars(&self, part: &Part) -> Option<(u32, u32)> {
+        let (start, length) = match &part.section {
+            Some(name) => self.span(name)?,
+            None => (1, self.total_bars()),
+        };
+        let to = if part.to == 0 {
+            length
+        } else {
+            part.to.min(length)
+        };
+        (part.from >= 1 && part.from <= to).then(|| (start + part.from - 1, start + to - 1))
+    }
 }
 
 impl Op {
@@ -296,6 +411,9 @@ impl Op {
 fn one() -> f32 {
     1.0
 }
+fn middling() -> u8 {
+    5
+}
 fn one_bar() -> u32 {
     1
 }
@@ -325,7 +443,8 @@ pub fn note_number(name: &str) -> Result<f32, String> {
 
 impl Project {
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let project: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut project: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        project.add_missing_section();
         project.check()?;
         Ok(project)
     }
@@ -368,14 +487,48 @@ impl Project {
                 op.check().map_err(|e| format!("'{}': {e}", s.name))?;
             }
         }
+        let mut names = HashSet::new();
+        for s in &self.sections {
+            if s.name.trim().is_empty() || s.name.len() > 40 || !names.insert(&s.name) {
+                return Err("each section needs its own name, up to 40 letters".into());
+            }
+            if !(1..=128).contains(&s.bars) || !(1..=10).contains(&s.energy) {
+                return Err(format!("'{}' needs 1-128 bars and energy 1-10", s.name));
+            }
+        }
+        if !(1..=MAX_BARS).contains(&self.total_bars()) {
+            return Err(format!("a track is 1 to {MAX_BARS} bars"));
+        }
         for t in &self.tracks {
             self.sound(&t.sound)?;
+            if !(-60.0..=12.0).contains(&t.level_db) || !(-1.0..=1.0).contains(&t.pan) {
+                return Err(format!("'{}': level is -60 to 12, pan -1 to 1", t.sound));
+            }
+            for r in &t.ramps {
+                r.check()?;
+                self.span(&r.section)
+                    .ok_or_else(|| format!("there is no section called '{}'", r.section))?;
+            }
             for p in &t.parts {
-                if p.from < 1 || p.to < p.from || p.every < 1 {
-                    return Err(format!("bad bar range on track '{}'", t.sound));
+                if self.part_bars(p).is_none() || !(1..=64).contains(&p.every) {
+                    return Err(format!("bad bar range or section on track '{}'", t.sound));
                 }
-                for n in &p.notes {
-                    note_number(&n.2)?;
+                if p.notes.len() > 2048 {
+                    return Err("a pattern holds up to 2048 notes".into());
+                }
+                for (at, length, note, strength) in &p.notes {
+                    note_number(note)?;
+                    let fits = (0.0..(p.every * 16) as f32).contains(at)
+                        && *length > 0.0
+                        && *length <= 256.0
+                        && (0.0..=1.0).contains(strength);
+                    if !fits {
+                        return Err(format!(
+                            "a note on '{}' is outside its pattern (start 0-{}, strength 0-1)",
+                            t.sound,
+                            p.every * 16 - 1
+                        ));
+                    }
                 }
             }
         }

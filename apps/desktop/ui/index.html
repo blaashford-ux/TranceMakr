@@ -4,6 +4,7 @@
 :root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454;--sea:#58b8ae;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
 button,select,input[type=text]{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 11px}button{cursor:pointer}button:hover:enabled{border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+[aria-pressed=true]#tab-lab,[aria-pressed=true]#tab-track{border-color:var(--sun)}
 header,footer{display:flex;align-items:center;gap:10px;padding:9px 16px;flex-wrap:wrap}header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
 h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}h3{font-size:13px;margin:14px 0 4px;color:var(--sea)}.dim{color:var(--dim)}.sp{flex:1}.main{background:var(--sun);color:#20170a;border:0;font-weight:600}
 main{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr 250px;gap:12px;padding:12px 16px}section{background:var(--panel);border-radius:10px;padding:12px;overflow:auto;min-width:0}
@@ -16,9 +17,19 @@ img{width:100%;height:180px;border-radius:8px;display:block;background:#0c1316}
 #env{width:100%;height:110px;background:#0c1316;border-radius:8px;touch-action:none}#env .dot{stroke:var(--sun);stroke-width:13;stroke-linecap:round;vector-effect:non-scaling-stroke;cursor:grab}
 #gate{display:flex;gap:3px;flex-wrap:wrap}#gate button{width:28px;height:32px;padding:0}#gate button[aria-pressed=true]{background:var(--sea);border-color:var(--sea)}#gate button:nth-child(4n+1){margin-left:5px}
 ol{padding-left:20px;margin:0}li{margin-bottom:6px}li button{padding:0 7px;border:0;color:var(--dim)}
+input[type=number],input[type=text]{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 8px}input[type=number]{width:84px}
+[hidden]{display:none!important}
+#track{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 16px 10px}
+.timeline{overflow:auto;max-height:48%;flex:none}.grid{display:grid;gap:2px;align-items:stretch;min-width:100%}
+.energy{height:44px;display:flex;align-items:flex-end}.energy i{display:block;width:100%;background:linear-gradient(var(--sun),var(--sea));opacity:.8;border-radius:3px 3px 0 0}
+.head{display:flex;gap:6px;justify-content:space-between;overflow:hidden;white-space:nowrap;padding:4px 7px}
+.name{padding:3px 6px;white-space:nowrap;overflow:hidden}.cell{position:relative;height:24px;padding:0;background:#141f24}.cell i{position:absolute;top:3px;bottom:3px;background:var(--sea);opacity:.75;border-radius:3px}
+button[aria-pressed=true].cell,button[aria-pressed=true].head{border-color:var(--sun);background:#2a3d45}
+.editor{flex:1;min-height:0;overflow:auto;background:var(--panel);border-radius:10px;padding:6px 12px;margin-top:8px}
+.roll{display:grid;grid-auto-rows:17px;gap:1px}.roll button{padding:0;border:0;border-radius:2px;background:#22323a;min-width:0}.roll button.black{background:#1b282e}.roll button.beat{border-left:2px solid var(--bg)}.roll button[aria-pressed=true]{background:#b9803a}.roll button.start[aria-pressed=true]{background:var(--sun);border-left:3px solid #fff}.roll span{font-size:11px;line-height:17px}
 </style></head><body>
-<header><h1>TranceMakr</h1><select id="project" aria-label="Project"></select><input type="text" id="pname" placeholder="New project name" maxlength="40" size="18"><button id="pnew">Create</button><span class="sp"></span>
-<button id="connect">Connect to Claude</button><button id="loop">Play loop</button><button id="stop">Stop</button></header>
+<header><h1>TranceMakr</h1><button id="tab-lab" aria-pressed="true">Sound Lab</button><button id="tab-track" aria-pressed="false">Track</button><select id="project" aria-label="Project"></select><input type="text" id="pname" placeholder="New project name" maxlength="40" size="18"><button id="pnew">Create</button><span class="sp"></span>
+<button id="connect">Connect to Claude</button><button id="loop">Play track</button><button id="stop">Stop</button></header>
 <main>
 <section><h2>My sounds</h2><div id="sounds"></div>
 <div id="new"><input type="text" id="sname" placeholder="New sound name" maxlength="40"><button id="copy">Make from selected</button><button id="bare">Start from a pure tone</button><button id="del">Delete selected</button></div></section>
@@ -31,6 +42,7 @@ ol{padding-left:20px;margin:0}li{margin-bottom:6px}li button{padding:0 7px;borde
 <div id="panel"></div></section>
 <section><div id="vars" hidden><h2>Versions to choose from</h2><div id="varlist"></div></div><h2>Steps</h2><ol id="steps"></ol></section>
 </main>
+<div id="track" hidden></div>
 <footer><span id="last" class="dim"></span><span class="sp"></span><span id="status" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button></footer>
 <script>
 "use strict";
@@ -68,6 +80,7 @@ const op=name=>v.controls.find(c=>c.op===name)||{op:name};
 const isOff=b=>(v.off||[]).includes(b);
 
 async function tool(name,args={}){
+  if(name==="play"&&!args.sound&&!args.variation)say("Getting the track ready…");
   try{say(await invoke("tool",{name,args}))}catch(e){say(e)}
   await refresh(true);
 }
@@ -171,12 +184,16 @@ async function refresh(force){
   $("sounds").replaceChildren(...v.sounds.map(s=>{const b=el("button",{textContent:s.name});b.style.paddingLeft=10+s.depth*14+"px";b.setAttribute("aria-pressed",s.name===selected);b.onclick=()=>{selected=s.name;refresh(true)};return b}));
   $("chain").replaceChildren(...BLOCKS.map(([id,name,about])=>{const b=el("button",{className:isOff(id)?"off":""},el("b",{textContent:name}),el("span",{textContent:isOff(id)?"Off":about}));b.dataset.block=id;b.onclick=()=>{block=id;drawBlock()};return b}));
   drawBlock();
+  if(!$("track").hidden)drawTrack();
   $("steps").replaceChildren(...v.steps.map((s,i)=>{const x=el("button",{textContent:"Remove",title:"Remove this step"});x.onclick=()=>edit("remove_step",{step:i+1});return el("li",{},s.said+" ",x)}));
   $("vars").hidden=!v.variations.length;
   $("varlist").replaceChildren(...v.variations.map((label,i)=>{const p=el("button",{textContent:"Play"}),k=el("button",{textContent:"Keep"});p.onclick=()=>tool("play",{variation:i+1});k.onclick=()=>tool("choose_variation",{number:i+1,said:label});return el("div",{className:"row"},el("span",{textContent:(i+1)+". "+label}),el("span",{className:"sp"}),p,k)}));
   try{$("picture").src=await invoke("picture",{sound:selected})}catch(e){say(e)}
 }
 
+const show=track=>{$("track").hidden=!track;document.querySelector("main").hidden=track;$("tab-track").setAttribute("aria-pressed",track);$("tab-lab").setAttribute("aria-pressed",!track);if(track&&v.sections)drawTrack()};
+$("tab-lab").onclick=()=>show(false);
+$("tab-track").onclick=()=>show(true);
 $("play").onclick=()=>tool("play",{sound:selected});
 $("before").onclick=()=>tool("play",{sound:selected,before:true});
 $("loop").onclick=()=>tool("play",{});
@@ -196,4 +213,4 @@ for(const[id,from] of[["copy",true],["bare",false]])$(id).onclick=async()=>{
 $("project").onchange=()=>{selected="";tool("open_project",{name:$("project").value})};
 $("pnew").onclick=()=>{const name=$("pname").value.trim();if(!name)return say("Type a name for the project first.");selected="";$("pname").value="";tool("open_project",{name})};
 (async function poll(){try{if(!busy&&!document.querySelector("input[type=range]:active"))await refresh(false)}catch(e){say(e)}setTimeout(poll,700)})();
-</script></body></html>
+</script><script src="track.js"></script></body></html>

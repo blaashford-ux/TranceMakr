@@ -20,6 +20,14 @@ see its controls, or turn it off to hear what it was doing. Drag the dots to res
 a note starts and fades, and click the chop squares to change its rhythm. Every change
 can be undone.
 
+## Building a track
+
+The **Track** screen shows the song as sections (intro, build, drop and so on) with a
+row for each sound. Click a section to rename, resize, move or delete it, add a
+riser or other lead-in, or make it open up or fade. Click a square where a sound meets a
+section to draw what it plays there, or use a quick rhythm. Or ask Claude: "lay out a
+six minute track and start with a kick and bass in the intro."
+
 ## Things to try
 
 - "Make a new project. Start from a pure tone and make me a deep thump."
@@ -32,8 +40,9 @@ Songs and exported sounds are saved in `Documents\TranceMakr`.
 
 ## Where it is
 
-Milestones 2 and 3: make and reshape sounds by talking to Claude or by hand in the
-Sound Lab. Building new tracks comes in milestone 4; the "One wave" demo has a loop you can play.
+Milestones 2 to 4: make sounds and arrange them into a track, by talking to Claude or by
+hand. The "One wave" demo is a short two-section track. Finishing tools (mix, master,
+MP3 export) come in milestone 5; a track can already be saved as a WAV file.
 
 ## For developers
 

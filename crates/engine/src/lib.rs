@@ -6,7 +6,7 @@ pub mod voice;
 use dsp::osc::Tables;
 use dsp::{db_to_gain, effects, peak, Stereo};
 use patch::Patch;
-use project::{note_number, Project, Track};
+use project::{note_number, Automate, Project, Track};
 use std::collections::HashMap;
 
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -26,19 +26,28 @@ struct Note {
     velocity: f32,
 }
 
-fn notes_of(track: &Track, bpm: f32, bars: u32) -> Result<Vec<Note>, String> {
-    let step_s = 60.0 / bpm / 4.0;
+/// The notes of a track that sound between two points (in samples), with
+/// their starts measured from `from`.
+fn notes_of(project: &Project, track: &Track, from: usize, to: usize) -> Result<Vec<Note>, String> {
+    let step_s = 60.0 / project.bpm / 4.0;
+    let step = step_s * SAMPLE_RATE as f32;
     let mut notes = Vec::new();
     for part in &track.parts {
-        let mut bar = part.from;
-        while bar <= part.to.min(bars) {
+        let Some((first, last)) = project.part_bars(part) else {
+            continue;
+        };
+        let end = (last * 16) as f32;
+        let mut bar = first;
+        while bar <= last {
             for (at, len, name, velocity) in &part.notes {
-                let step = (bar - 1) as f32 * 16.0 + at;
-                if step >= (part.to.min(bars) * 16) as f32 {
+                let at = (bar - 1) as f32 * 16.0 + at;
+                let start = (at * step) as usize;
+                let finish = ((at + len) * step) as usize;
+                if at >= end || start >= to || finish <= from {
                     continue;
                 }
                 notes.push(Note {
-                    start: (step * step_s * SAMPLE_RATE as f32) as usize,
+                    start: start.saturating_sub(from),
                     pitch: note_number(name)?,
                     seconds: len * step_s,
                     velocity: *velocity,
@@ -49,6 +58,108 @@ fn notes_of(track: &Track, bpm: f32, bars: u32) -> Result<Vec<Note>, String> {
     }
     notes.sort_by_key(|n| n.start);
     Ok(notes)
+}
+
+/// How loud a track's pattern is on its own, so its level means the same
+/// however much of the track is being played.
+fn reference_peak(project: &Project, track: &Track, patch: &Patch) -> Result<f32, String> {
+    let step_s = 60.0 / project.bpm / 4.0;
+    let mut loudest = 0.0f32;
+    let mut seen: Vec<&[(f32, f32, String, f32)]> = Vec::new();
+    for part in &track.parts {
+        if seen.contains(&part.notes.as_slice()) {
+            continue;
+        }
+        seen.push(&part.notes);
+        let notes = part
+            .notes
+            .iter()
+            .map(|(at, len, name, velocity)| {
+                Ok(Note {
+                    start: (at * step_s * SAMPLE_RATE as f32) as usize,
+                    pitch: note_number(name)?,
+                    seconds: len * step_s,
+                    velocity: *velocity,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        loudest = loudest.max(peak(&play(patch, tables(), &notes, project.bpm, &[])));
+    }
+    Ok(loudest)
+}
+
+/// Apply the track's changes over time. `from` is where the audio starts.
+fn automate(project: &Project, track: &Track, bus: &mut Stereo, from: usize) {
+    use dsp::filter::{Kind, Svf};
+    const BLOCK: usize = 64;
+    let bar = 240.0 / project.bpm * SAMPLE_RATE as f32;
+    for what in [Automate::Level, Automate::Lowpass, Automate::Highpass] {
+        // (start, end, from, to) in samples of the whole track, in order.
+        let mut ramps: Vec<(f32, f32, f32, f32)> = track
+            .ramps
+            .iter()
+            .filter(|r| r.what == what)
+            .filter_map(|r| {
+                let (first, length) = project.span(&r.section)?;
+                let start = (first - 1) as f32 * bar;
+                Some((start, start + length as f32 * bar, r.from, r.to))
+            })
+            .collect();
+        if ramps.is_empty() {
+            continue;
+        }
+        ramps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Outside a ramp the control is at rest.
+        let rest = match what {
+            Automate::Level => 0.0,
+            Automate::Lowpass => 20_000.0,
+            Automate::Highpass => 20.0,
+        };
+        let value = |i: usize| {
+            let t = (from + i) as f32;
+            ramps
+                .iter()
+                .find(|r| t >= r.0 && t < r.1)
+                .map_or(rest, |&(start, end, a, b)| {
+                    let x = (t - start) / (end - start);
+                    if what == Automate::Level {
+                        a + (b - a) * x
+                    } else {
+                        a * (b / a).powf(x)
+                    }
+                })
+        };
+        match what {
+            Automate::Level => {
+                let mut gain = db_to_gain(value(0));
+                for (i, s) in bus.iter_mut().enumerate() {
+                    // Eased, so the edge of a ramp cannot click.
+                    gain += (db_to_gain(value(i)) - gain) * 0.01;
+                    *s = [s[0] * gain, s[1] * gain];
+                }
+            }
+            _ => {
+                let kind = if what == Automate::Lowpass {
+                    Kind::Low
+                } else {
+                    Kind::High
+                };
+                let mut filters = [Svf::default(); 2];
+                let mut cutoff = value(0);
+                for (i, s) in bus.iter_mut().enumerate() {
+                    if i % BLOCK == 0 {
+                        cutoff += (value(i) - cutoff) * 0.3;
+                        filters
+                            .iter_mut()
+                            .for_each(|f| f.set(cutoff, 0.1, SAMPLE_RATE as f32));
+                    }
+                    for c in 0..2 {
+                        s[c] = filters[c].process(kind, s[c]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn mix_into(target: &mut Stereo, source: &[[f32; 2]], at: usize, gain: [f32; 2]) {
@@ -143,36 +254,87 @@ pub fn single(project: &Project, name: &str) -> Result<Stereo, String> {
 
 pub struct Mix {
     pub audio: Stereo,
-    /// Each track on its own, at its level in the mix, before the limiter.
+    /// Each track on its own, if asked for, before the limiter.
     pub tracks: Vec<(String, Stereo)>,
 }
 
-/// The whole loop. `kick` names the track whose hits drive the pump.
-pub fn render(project: &Project, kick: &str) -> Result<Mix, String> {
-    let tables = tables();
-    let kicks: Vec<usize> = match project.tracks.iter().find(|t| t.sound == kick) {
-        Some(t) => notes_of(t, project.bpm, project.bars)?
-            .iter()
-            .map(|n| n.start)
-            .collect(),
-        None => Vec::new(),
-    };
-    let mut audio = Stereo::new();
-    let mut tracks = Vec::new();
-    for track in &project.tracks {
+#[derive(Default)]
+pub struct Options {
+    /// First and last bar to render; the whole track if `None`.
+    pub bars: Option<(u32, u32)>,
+    pub keep_tracks: bool,
+}
+
+/// Bars rendered before the part asked for, so echoes and tails are in place.
+const RUN_UP: u32 = 4;
+
+/// Any sound with "kick" in its name makes the others duck.
+fn is_kick(sound: &str) -> bool {
+    sound.to_lowercase().contains("kick")
+}
+
+/// The whole track, or a stretch of it.
+pub fn render(project: &Project, options: &Options) -> Result<Mix, String> {
+    let bar = 240.0 / project.bpm * SAMPLE_RATE as f32;
+    let total = project.total_bars();
+    let (first, last) = options.bars.unwrap_or((1, total));
+    let (first, last) = (first.clamp(1, total), last.clamp(1, total));
+    let from = (first.saturating_sub(RUN_UP + 1) as f32 * bar) as usize;
+    let to = (last.max(first) as f32 * bar) as usize;
+    let skip = ((first - 1) as f32 * bar) as usize - from;
+
+    let mut kicks = Vec::new();
+    for track in project.tracks.iter().filter(|t| is_kick(&t.sound)) {
+        kicks.extend(notes_of(project, track, from, to)?.iter().map(|n| n.start));
+    }
+    kicks.sort_unstable();
+
+    let one = |track: &Track| -> Result<Stereo, String> {
         let patch = Patch::of(project, &track.sound, None)?;
-        let notes = notes_of(track, project.bpm, project.bars)?;
-        let mut bus = play(&patch, tables, &notes, project.bpm, &kicks);
-        normalise(&mut bus, db_to_gain(track.level_db));
-        let gain = [1.0 - track.pan.max(0.0), 1.0 + track.pan.min(0.0)];
+        let notes = notes_of(project, track, from, to)?;
+        if notes.is_empty() {
+            return Ok(Stereo::new());
+        }
+        let reference = reference_peak(project, track, &patch)?;
+        let mut bus = play(&patch, tables(), &notes, project.bpm, &kicks);
+        automate(project, track, &mut bus, from);
+        let level = db_to_gain(track.level_db) / reference.max(1e-6);
+        let gain = [
+            level * (1.0 - track.pan.max(0.0)),
+            level * (1.0 + track.pan.min(0.0)),
+        ];
         bus.iter_mut()
             .for_each(|s| *s = [s[0] * gain[0], s[1] * gain[1]]);
-        mix_into(&mut audio, &bus, 0, [1.0, 1.0]);
-        tracks.push((track.sound.clone(), bus));
+        Ok(bus)
+    };
+
+    let mut audio = vec![[0.0; 2]; to - from];
+    let mut tracks = Vec::new();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    // A few tracks at a time, mixed in order so the result is repeatable.
+    for group in project.tracks.chunks(workers) {
+        let buses: Vec<Result<Stereo, String>> = std::thread::scope(|scope| {
+            let running: Vec<_> = group.iter().map(|t| scope.spawn(|| one(t))).collect();
+            running
+                .into_iter()
+                .map(|h| h.join().unwrap_or_else(|_| Err("rendering failed".into())))
+                .collect()
+        });
+        for (track, bus) in group.iter().zip(buses) {
+            let bus = bus?;
+            mix_into(&mut audio, &bus, 0, [1.0, 1.0]);
+            if options.keep_tracks {
+                tracks.push((track.sound.clone(), bus));
+            }
+        }
     }
+    audio.drain(..skip.min(audio.len()));
     master(&mut audio);
     Ok(Mix { audio, tracks })
 }
+
+/// Fixed, so a quiet section stays quieter than a full one.
+const MASTER_GAIN: f32 = 1.577;
 
 /// Remove rumble, push into a soft clipper, then limit.
 fn master(audio: &mut Stereo) {
@@ -185,9 +347,8 @@ fn master(audio: &mut Stereo) {
             .iter_mut()
             .for_each(|s| s[c] = rumble.process(Kind::High, s[c]));
     }
-    normalise(audio, 1.8);
     audio
         .iter_mut()
-        .for_each(|s| *s = s.map(|v| (v * 0.8).tanh() / 0.8));
+        .for_each(|s| *s = s.map(|v| (v * MASTER_GAIN * 0.8).tanh() / 0.8));
     effects::limit(audio, CEILING, sr);
 }
