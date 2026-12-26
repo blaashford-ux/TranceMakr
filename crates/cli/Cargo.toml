@@ -1,0 +1,15 @@
+[package]
+name = "trancemakr-cli"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+dsp.workspace = true
+project.workspace = true
+engine.workspace = true
+hound.workspace = true
+ebur128.workspace = true
+
+[[bin]]
+name = "trancemakr"
+path = "src/main.rs"

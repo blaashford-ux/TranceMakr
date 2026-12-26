@@ -1,0 +1,20 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+
+[workspace.dependencies]
+dsp = { path = "crates/dsp" }
+project = { path = "crates/project" }
+engine = { path = "crates/engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hound = "3.5"
+ebur128 = "0.1"
+rustfft = "6"
+
+[profile.dev]
+opt-level = 2

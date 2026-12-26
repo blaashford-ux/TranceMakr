@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+dsp.workspace = true
+project.workspace = true
+
+[dev-dependencies]
+rustfft.workspace = true

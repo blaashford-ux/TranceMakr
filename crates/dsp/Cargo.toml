@@ -1,0 +1,9 @@
+[package]
+name = "dsp"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+rustfft.workspace = true
