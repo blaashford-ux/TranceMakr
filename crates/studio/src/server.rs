@@ -73,6 +73,11 @@ pub fn tools() -> Vec<Tool> {
             schema::<RemoveStep>(),
         ),
         (
+            "set_block",
+            "Switch a whole stage of a sound (start, shape, chop, colour, space, captured) off or on.",
+            schema::<SetBlock>(),
+        ),
+        (
             "delete_sound",
             "Delete a sound (undo restores it).",
             schema::<DeleteSound>(),
@@ -129,7 +134,7 @@ fn args<T: DeserializeOwned>(v: Value) -> Result<T, String> {
     serde_json::from_value(v).map_err(|e| format!("those arguments don't fit: {e}"))
 }
 
-fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
+pub fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
     match name {
         "get_project" => session.get_project(),
         "get_sound" => session.get_sound(args(input)?),
@@ -138,6 +143,7 @@ fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
         "shape_sound" => session.shape_sound(args(input)?),
         "set_controls" => session.set_controls(args(input)?),
         "remove_step" => session.remove_step(args(input)?),
+        "set_block" => session.set_block(args(input)?),
         "delete_sound" => session.delete_sound(args(input)?),
         "analyze" => session.analyze(args(input)?),
         "play" => session.play(args(input)?),

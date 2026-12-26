@@ -26,6 +26,27 @@ pub struct Sound {
     #[serde(default = "one")]
     pub beats: f32,
     pub steps: Vec<Step>,
+    /// Blocks switched off, to hear what they were doing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<Block>,
+}
+
+/// A stage of the chain a sound passes through.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Block {
+    /// The tone itself: wave, copies, sub, fm, ring, pitch.
+    Start,
+    /// How a note starts and fades: shape, bursts.
+    Shape,
+    /// Rhythm: chop and pump.
+    Chop,
+    /// Drive and filters.
+    Colour,
+    /// Echo and room.
+    Space,
+    /// Edits to the frozen audio: reverse, speed, slice.
+    Captured,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -133,7 +154,7 @@ pub enum Op {
         size: f32,
         mix: f32,
     },
-    /// Freeze the note to audio and play it backwards.
+    /// Freeze the note to audio and play it backwards. Applying it twice restores it.
     Reverse,
     /// Freeze the note and play it faster or slower, tape style.
     Speed {

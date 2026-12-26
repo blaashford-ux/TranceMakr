@@ -1,6 +1,6 @@
 //! The settings a sound ends up with after all its steps.
 
-use project::{FilterKind, Op, Project, Wave};
+use project::{Block, FilterKind, Op, Project, Wave};
 
 #[derive(Clone, Debug)]
 pub struct Patch {
@@ -95,7 +95,9 @@ impl Patch {
                 time,
                 resonance,
             } => {
-                self.filter = Some((kind, from, to, time, resonance));
+                // A low-pass left fully open does nothing, so it is no filter.
+                let open = kind == FilterKind::Low && from >= 20_000.0 && to >= 20_000.0;
+                self.filter = (!open).then_some((kind, from, to, time, resonance));
             }
             Op::LowCut { hz } => self.low_cut = hz,
             Op::Chop {
@@ -117,7 +119,26 @@ impl Patch {
                 mix,
             } => self.echo = (mix > 0.0).then_some((beats, feedback, mix)),
             Op::Room { size, mix } => self.room = (mix > 0.0).then_some((size, mix)),
-            Op::Reverse | Op::Speed { .. } | Op::Slice { .. } => self.frozen.push(op.clone()),
+            // Frozen edits are settings like any other: flipping twice is forwards,
+            // and a new speed or slice replaces the old one.
+            Op::Reverse => match self.frozen.iter().position(|o| matches!(o, Op::Reverse)) {
+                Some(i) => {
+                    self.frozen.remove(i);
+                }
+                None => self.frozen.push(Op::Reverse),
+            },
+            Op::Speed { semitones } => {
+                self.frozen.retain(|o| !matches!(o, Op::Speed { .. }));
+                if semitones != 0.0 {
+                    self.frozen.push(op.clone());
+                }
+            }
+            Op::Slice { start, end } => {
+                self.frozen.retain(|o| !matches!(o, Op::Slice { .. }));
+                if start > 0.0 || end < 1.0 {
+                    self.frozen.push(op.clone());
+                }
+            }
         }
     }
 
@@ -132,6 +153,123 @@ impl Patch {
                 step.ops.iter().for_each(|op| patch.apply(op));
             }
         }
+        if let Some(sound) = chain.last() {
+            sound.off.iter().for_each(|&block| patch.switch_off(block));
+        }
         Ok(patch)
+    }
+
+    fn switch_off(&mut self, block: Block) {
+        let plain = Self::default();
+        match block {
+            Block::Start => {
+                (self.wave, self.copies, self.cents, self.width) = (plain.wave, 1, 0.0, 0.0);
+                (self.sub, self.fm, self.ring, self.pitch) = (0.0, None, None, None);
+            }
+            Block::Shape => (self.shape, self.bursts) = (plain.shape, plain.bursts),
+            Block::Chop => (self.chop, self.pump) = (None, 0.0),
+            Block::Colour => (self.drive, self.filter, self.low_cut) = (0.0, None, 0.0),
+            Block::Space => (self.echo, self.room) = (None, None),
+            Block::Captured => self.frozen.clear(),
+        }
+    }
+
+    pub fn reversed(&self) -> bool {
+        self.frozen.iter().any(|o| matches!(o, Op::Reverse))
+    }
+
+    /// Every setting as it stands, including those not in use, for hand editing.
+    pub fn settings(&self) -> Vec<Op> {
+        let fm = self.fm.unwrap_or((1.41, 0.0, 0.0, 0.0));
+        let ring = self.ring.unwrap_or((2.76, 0.0));
+        let pitch = self.pitch.unwrap_or((0.0, 0.0, 0.1));
+        let (attack, decay, sustain, release) = self.shape;
+        let filter = self
+            .filter
+            .unwrap_or((FilterKind::Low, 20_000.0, 20_000.0, 0.0, 0.1));
+        let echo = self.echo.unwrap_or((0.75, 0.35, 0.0));
+        let room = self.room.unwrap_or((0.5, 0.0));
+        let (pattern, depth, soft) = match &self.chop {
+            Some((steps, depth, soft)) => (
+                steps
+                    .iter()
+                    .map(|&s| if s > 0.5 { 'x' } else { '.' })
+                    .collect(),
+                *depth,
+                *soft,
+            ),
+            None => ("x.xxx.xxx.xxx.xx".to_string(), 0.0, 3.0),
+        };
+        let speed = self.frozen.iter().find_map(|o| match o {
+            Op::Speed { semitones } => Some(*semitones),
+            _ => None,
+        });
+        let slice = self.frozen.iter().find_map(|o| match o {
+            Op::Slice { start, end } => Some((*start, *end)),
+            _ => None,
+        });
+        let (start, end) = slice.unwrap_or((0.0, 1.0));
+        vec![
+            Op::Wave { wave: self.wave },
+            Op::Copies {
+                count: self.copies,
+                cents: self.cents,
+                width: self.width,
+            },
+            Op::Sub { level: self.sub },
+            Op::Fm {
+                ratio: fm.0,
+                amount: fm.1,
+                feedback: fm.2,
+                decay: fm.3,
+            },
+            Op::Ring {
+                ratio: ring.0,
+                mix: ring.1,
+            },
+            Op::Pitch {
+                from: pitch.0,
+                to: pitch.1,
+                time: pitch.2,
+            },
+            Op::Shape {
+                attack,
+                decay,
+                sustain,
+                release,
+            },
+            Op::Bursts {
+                count: self.bursts.0,
+                gap: self.bursts.1,
+            },
+            Op::Chop {
+                pattern,
+                depth,
+                soft,
+            },
+            Op::Pump { depth: self.pump },
+            Op::Drive { amount: self.drive },
+            Op::Filter {
+                kind: filter.0,
+                from: filter.1,
+                to: filter.2,
+                time: filter.3,
+                resonance: filter.4,
+            },
+            Op::LowCut { hz: self.low_cut },
+            Op::Echo {
+                beats: echo.0,
+                feedback: echo.1,
+                mix: echo.2,
+            },
+            Op::Room {
+                size: room.0,
+                mix: room.1,
+            },
+            Op::Speed {
+                semitones: speed.unwrap_or(0.0),
+            },
+            Op::Slice { start, end },
+        ]
     }
 }

@@ -5,7 +5,7 @@ use analysis::{measure, Measures};
 use dsp::Stereo;
 use engine::patch::Patch;
 use engine::SAMPLE_RATE;
-use project::{Op, Project, Sound, Step};
+use project::{Block, Op, Project, Sound, Step};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -25,6 +25,9 @@ pub struct Change {
     after: Project,
     /// The sound it touched, for before-and-after.
     sound: Option<String>,
+    /// The control, when adjusted by hand, so repeated nudges are one change.
+    #[serde(default)]
+    hand: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -110,6 +113,21 @@ pub struct RemoveStep {
     pub sound: String,
     /// Step number as listed by get_sound, starting at 1.
     pub step: usize,
+    pub revision: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetBlock {
+    pub sound: String,
+    pub block: Block,
+    pub on: bool,
+    pub revision: u64,
+}
+
+#[derive(Deserialize)]
+pub struct HandSet {
+    pub sound: String,
+    pub op: Op,
     pub revision: u64,
 }
 
@@ -209,6 +227,7 @@ fn blank(name: &str) -> Project {
             from: None,
             note: "A3".into(),
             beats: 1.0,
+            off: Vec::new(),
             steps: vec![Step {
                 say: "Start with a pure tone".into(),
                 ops: vec![Op::Wave {
@@ -299,11 +318,25 @@ impl Session {
         };
         let last = fs::read_to_string(session.dir.join("current.txt")).unwrap_or_default();
         let last = last.trim();
-        if check_name(last).is_ok() && session.path(last).exists() {
-            session.load(last)?;
-        } else if session.path(&demo.name).exists() {
-            session.load(&demo.name)?;
-        } else {
+        let found = [last, demo.name.as_str()]
+            .into_iter()
+            .filter(|n| check_name(n).is_ok() && session.path(n).exists())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let opened = found.iter().any(|name| {
+            session
+                .load(name)
+                .map_err(|e| {
+                    // Keep the damaged file for rescue and carry on without it.
+                    eprintln!("{e}");
+                    let _ = fs::rename(
+                        session.path(name),
+                        session.path(name).with_extension("damaged"),
+                    );
+                })
+                .is_ok()
+        });
+        if !opened {
             session.save()?;
         }
         Ok(session)
@@ -402,6 +435,7 @@ impl Session {
             before: std::mem::replace(&mut self.project, after.clone()),
             after,
             sound,
+            hand: None,
         });
         if self.history.undo.len() > HISTORY {
             self.history.undo.remove(0);
@@ -532,6 +566,7 @@ impl Session {
             note,
             beats: a.beats.or_else(|| inherit.map(|p| p.beats)).unwrap_or(1.0),
             steps: Vec::new(),
+            off: inherit.map(|p| p.off.clone()).unwrap_or_default(),
         });
         add_step(&mut after, &a.name, &a.said, &a.words, &a.ops)?;
         let label = match &a.from {
@@ -608,6 +643,79 @@ impl Session {
         let label = format!("Removed step {} of {}", a.step, a.sound);
         self.commit(after, label.clone(), label, Some(a.sound.clone()))?;
         self.edited(&a.sound, Some(before), &[])
+    }
+
+    pub fn set_block(&mut self, a: SetBlock) -> Outcome {
+        self.check_revision(a.revision)?;
+        self.find(&a.sound)?;
+        let before = measure_sound(&self.project, &a.sound)?;
+        let mut after = self.project.clone();
+        for s in after.sounds.iter_mut().filter(|s| s.name == a.sound) {
+            s.off.retain(|b| *b != a.block);
+            if !a.on {
+                s.off.push(a.block);
+            }
+        }
+        let label = format!(
+            "Turned {:?} {} for {}",
+            a.block,
+            if a.on { "on" } else { "off" },
+            a.sound
+        );
+        self.commit(after, label.clone(), label, Some(a.sound.clone()))?;
+        self.edited(&a.sound, Some(before), &[])
+    }
+
+    /// One control moved on screen. Returns the new revision.
+    pub fn hand_set(&mut self, a: HandSet) -> Result<u64, String> {
+        self.check_revision(a.revision)?;
+        self.find(&a.sound)?;
+        a.op.check()?;
+        let kind = serde_json::to_value(&a.op)
+            .ok()
+            .and_then(|v| v["op"].as_str().map(str::to_string))
+            .ok_or("unreadable control")?;
+        let same = |o: &Op| std::mem::discriminant(o) == std::mem::discriminant(&a.op);
+        let mut after = self.project.clone();
+        let sound = after
+            .sounds
+            .iter_mut()
+            .find(|s| s.name == a.sound)
+            .ok_or("no such sound")?;
+        // Another nudge of the same control updates the last step.
+        let again = !matches!(a.op, Op::Reverse)
+            && self.history.undo.last().is_some_and(|c| {
+                c.sound.as_deref() == Some(a.sound.as_str()) && c.hand.as_deref() == Some(&kind)
+            });
+        match sound.steps.last_mut() {
+            Some(step) if again && step.ops.iter().any(same) => {
+                step.ops.retain(|o| !same(o));
+                step.ops.push(a.op.clone());
+                after.check()?;
+                self.project = after.clone();
+                if let Some(last) = self.history.undo.last_mut() {
+                    last.after = after;
+                }
+                self.history.redo.clear();
+                self.variations.clear();
+                self.revision += 1;
+                self.save()?;
+            }
+            _ => {
+                let said = format!("By hand: {}", kind.replace('_', " "));
+                sound.steps.push(Step {
+                    say: said.clone(),
+                    ops: vec![a.op.clone()],
+                });
+                let label = format!("Adjusted {} of {}", kind.replace('_', " "), a.sound);
+                self.commit(after, label, said, Some(a.sound.clone()))?;
+                if let Some(last) = self.history.undo.last_mut() {
+                    last.hand = Some(kind);
+                }
+                self.save()?;
+            }
+        }
+        Ok(self.revision)
     }
 
     pub fn delete_sound(&mut self, a: DeleteSound) -> Outcome {
@@ -780,13 +888,8 @@ impl Session {
     }
 
     pub fn list_projects(&self) -> Outcome {
-        let mut names: Vec<String> = fs::read_dir(&self.dir)
-            .map_err(|e| e.to_string())?
-            .filter_map(|f| f.ok()?.file_name().into_string().ok())
-            .filter_map(|f| f.strip_suffix(".trance.json").map(str::to_string))
-            .collect();
-        names.sort();
-        Ok(format!("Open: {}. All: {}", self.project.name, names.join(", ")).into())
+        let names = self.project_names().join(", ");
+        Ok(format!("Open: {}. All: {names}", self.project.name).into())
     }
 
     pub fn open_project(&mut self, a: OpenProject) -> Outcome {
@@ -846,6 +949,17 @@ impl Session {
         Ok(format!("Saved {}", path.display()).into())
     }
 
+    fn project_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.ok()?.file_name().into_string().ok())
+            .filter_map(|f| f.strip_suffix(".trance.json").map(str::to_string))
+            .collect();
+        names.sort();
+        names
+    }
+
     /// What the window shows.
     pub fn view(&self, selected: &str) -> serde_json::Value {
         let selected = self
@@ -853,13 +967,14 @@ impl Session {
             .sound(selected)
             .or_else(|_| self.project.sounds.last().ok_or_else(String::new))
             .ok();
+        let patch = selected.and_then(|s| Patch::of(&self.project, &s.name, None).ok());
         let sounds: Vec<_> = self
             .project
             .sounds
             .iter()
             .map(|s| {
                 let depth = self.project.lineage(&s.name).map_or(1, |l| l.len()) - 1;
-                serde_json::json!({"name": s.name, "from": s.from, "depth": depth})
+                serde_json::json!({"name": s.name, "depth": depth})
             })
             .collect();
         let steps: Vec<_> = selected
@@ -867,16 +982,25 @@ impl Session {
             .flat_map(|s| &s.steps)
             .map(|s| serde_json::json!({"said": s.say}))
             .collect();
+        let variations: Vec<_> = self.variations.iter().map(|v| &v.label).collect();
         serde_json::json!({
             "project": self.project.name,
+            "projects": self.project_names(),
+            "tempo": self.project.bpm,
             "revision": self.revision,
             "playing": self.output.is_playing(),
             "has_loop": !self.project.tracks.is_empty(),
             "sounds": sounds,
             "selected": selected.map(|s| &s.name),
             "from": selected.and_then(|s| s.from.as_ref()),
+            "note": selected.map(|s| &s.note),
+            "beats": selected.map(|s| s.beats),
+            "off": selected.map(|s| &s.off),
+            "controls": patch.as_ref().map(Patch::settings),
+            "reversed": patch.as_ref().is_some_and(Patch::reversed),
             "steps": steps,
-            "last": self.history.undo.last().map(|c| serde_json::json!({"label": c.label, "said": c.said, "sound": c.sound})),
+            "variations": variations,
+            "last": self.history.undo.last().map(|c| serde_json::json!({"label": c.label, "sound": c.sound})),
             "can_undo": !self.history.undo.is_empty(),
             "can_redo": !self.history.redo.is_empty(),
         })

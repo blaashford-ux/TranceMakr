@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestone 2 built, awaiting trial. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 and 3 built, awaiting trial. **Windows only.**
 
 ## Approach
 

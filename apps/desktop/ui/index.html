@@ -1,45 +1,199 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>TranceMakr</title>
 <style>
-:root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454}
-*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}button:hover:enabled{border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
-header,footer{display:flex;align-items:center;gap:12px;padding:12px 20px;flex-wrap:wrap}header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line);min-height:62px}
-h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 10px}.dim{color:var(--dim)}.sp{flex:1}.main{background:var(--sun);color:#20170a;border:0;font-weight:600}
-main{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr 250px;gap:14px;padding:14px 20px}section{background:var(--panel);border-radius:10px;padding:14px;overflow:auto;min-width:0}
+:root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454;--sea:#58b8ae;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+button,select,input[type=text]{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 11px}button{cursor:pointer}button:hover:enabled{border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+header,footer{display:flex;align-items:center;gap:10px;padding:9px 16px;flex-wrap:wrap}header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}h3{font-size:13px;margin:14px 0 4px;color:var(--sea)}.dim{color:var(--dim)}.sp{flex:1}.main{background:var(--sun);color:#20170a;border:0;font-weight:600}
+main{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr 250px;gap:12px;padding:12px 16px}section{background:var(--panel);border-radius:10px;padding:12px;overflow:auto;min-width:0}
 #sounds button{display:block;width:100%;text-align:left;border:0}#sounds button[aria-pressed=true]{background:#2a3d45;font-weight:600}
-img{width:100%;border-radius:8px;display:block}ol{padding-left:20px;margin:0}li{margin-bottom:10px}
+#new{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+img{width:100%;height:180px;border-radius:8px;display:block;background:#0c1316}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#chain{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}#chain button{text-align:left;padding:7px 9px;min-width:0}#chain b{display:block}#chain span{color:var(--dim);font-size:12px}#chain button[aria-pressed=true]{border-color:var(--sun);background:#2a3d45}#chain button.off{opacity:.45}
+.ctl{display:grid;grid-template-columns:190px 1fr 78px;gap:10px;align-items:center;margin:5px 0}input[type=range]{width:100%;accent-color:var(--sun)}
+#env{width:100%;height:110px;background:#0c1316;border-radius:8px;touch-action:none}#env .dot{stroke:var(--sun);stroke-width:13;stroke-linecap:round;vector-effect:non-scaling-stroke;cursor:grab}
+#gate{display:flex;gap:3px;flex-wrap:wrap}#gate button{width:28px;height:32px;padding:0}#gate button[aria-pressed=true]{background:var(--sea);border-color:var(--sea)}#gate button:nth-child(4n+1){margin-left:5px}
+ol{padding-left:20px;margin:0}li{margin-bottom:6px}li button{padding:0 7px;border:0;color:var(--dim)}
 </style></head><body>
-<header><div><h1 id="name">TranceMakr</h1><span class="dim">Talk to Claude to make and change sounds.</span></div><span class="sp"></span>
+<header><h1>TranceMakr</h1><select id="project" aria-label="Project"></select><input type="text" id="pname" placeholder="New project name" maxlength="40" size="18"><button id="pnew">Create</button><span class="sp"></span>
 <button id="connect">Connect to Claude</button><button id="loop">Play loop</button><button id="stop">Stop</button></header>
-<main><section><h2>My sounds</h2><div id="sounds"></div></section>
-<section><h2 id="title"></h2><p class="dim" id="parent"></p><img id="picture" alt="Waveform and frequencies of the selected sound">
-<p><button class="main" id="play">Play sound</button> <button id="before">Play before last change</button> <button id="export">Save as WAV</button></p></section>
-<section><h2>Steps</h2><ol id="steps"></ol></section></main>
-<footer><span id="last" class="dim"></span><span class="sp"></span><span id="note" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button></footer>
+<main>
+<section><h2>My sounds</h2><div id="sounds"></div>
+<div id="new"><input type="text" id="sname" placeholder="New sound name" maxlength="40"><button id="copy">Make from selected</button><button id="bare">Start from a pure tone</button><button id="del">Delete selected</button></div></section>
+<section><div class="row"><h2 id="title" style="margin:0"></h2><span class="dim" id="parent"></span><span class="sp"></span>
+<label>Note <select id="note"></select></label><label>Length <select id="beats"></select></label></div>
+<img id="picture" alt="Waveform and frequencies of the selected sound">
+<div class="row"><button class="main" id="play">Play sound</button><button id="before">Play before last change</button><button id="export">Save as WAV</button><span class="sp"></span><label><input type="checkbox" id="auto" checked> Play after each change</label></div>
+<div id="chain"></div>
+<div class="row"><h2 id="bname" style="margin:0"></h2><span class="sp"></span><button id="bypass"></button></div>
+<div id="panel"></div></section>
+<section><div id="vars" hidden><h2>Versions to choose from</h2><div id="varlist"></div></div><h2>Steps</h2><ol id="steps"></ol></section>
+</main>
+<footer><span id="last" class="dim"></span><span class="sp"></span><span id="status" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button></footer>
 <script>
+"use strict";
 const $=i=>document.getElementById(i), invoke=window.__TAURI__.core.invoke;
-let selected="", seen=-1, shown="";
-const say=t=>$("note").textContent=t;
-const run=async(cmd,args)=>{try{const r=await invoke(cmd,args);say(r)}catch(e){say(e)}refresh()};
-async function refresh(){
-  let v=await invoke("view",{selected});
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+
+// Every control: [op.field, label, low, high, kind]. kind: log, int, or a unit.
+const BLOCKS=[
+ ["start","Start","The tone",[
+  ["Tone",["wave.wave","Wave",["sine","saw","square"]]],
+  ["Copies",["copies.count","How many",1,16,"int"],["copies.cents","How out of tune",0,100,"cents"],["copies.width","Spread left to right",0,1,"%"]],
+  ["Under it",["sub.level","Octave-below tone",0,2,"%"]],
+  ["Wobble (FM)",["fm.amount","Amount",0,40],["fm.ratio","Speed against the note",0.01,32,"log"],["fm.feedback","Hiss (feedback)",0,6],["fm.decay","Fades over (0 = never)",0,30,"s"]],
+  ["Metal (ring)",["ring.mix","Amount",0,1,"%"],["ring.ratio","Speed against the note",0.01,32,"log"]],
+  ["Pitch over the note",["pitch.from","Starts at",-60,60,"semitones"],["pitch.to","Ends at",-60,60,"semitones"],["pitch.time","Time to get there",0,60,"s"]]]],
+ ["shape","Shape","Start and fade",[
+  ["Drag the dots",["shape.attack","Time to arrive",0,30,"s"],["shape.decay","Fall-off",0,30,"s"],["shape.sustain","Held level",0,1,"%"],["shape.release","Fade out",0,30,"s"]],
+  ["Repeated hits (claps)",["bursts.count","Hits",1,16,"int"],["bursts.gap","Gap between",0,0.5,"s"]]]],
+ ["chop","Chop","Rhythm",[
+  ["Gate: click the steps",["chop.pattern","Pattern"],["chop.depth","Depth of the chop",0,1,"%"],["chop.soft","Softness of edges",0,100,"ms"]],
+  ["Duck with the kick",["pump.depth","Depth",0,1,"%"]]]],
+ ["colour","Colour","Tone filters",[
+  ["Distortion",["drive.amount","Drive",0,4]],
+  ["Filter",["filter.kind","Lets through",["low","high","band"]],["filter.from","Cutoff at the start",20,20000,"log"],["filter.to","Cutoff at the end",20,20000,"log"],["filter.time","Glide time",0,60,"s"],["filter.resonance","Edge (resonance)",0,1,"%"]],
+  ["Remove lows",["low_cut.hz","Below",0,16000,"Hz"]]]],
+ ["space","Space","Echo and room",[
+  ["Echo",["echo.mix","Amount",0,1,"%"],["echo.beats","Gap in beats",0.0625,8,"log"],["echo.feedback","Repeats",0,0.9,"%"]],
+  ["Room",["room.mix","Amount",0,1,"%"],["room.size","Size",0,1,"%"]]]],
+ ["captured","Captured","Reverse and cut",[
+  ["Frozen audio",["reverse.on","Play backwards"],["speed.semitones","Tape speed",-36,36,"semitones"],["slice.start","Keep from",0,1,"%"],["slice.end","Keep to",0,1,"%"]]]]];
+
+let v={}, selected="", block="start", seen=-1, busy=false;
+const say=t=>$("status").textContent=String(t).split("\n")[0];
+const op=name=>v.controls.find(c=>c.op===name)||{op:name};
+const isOff=b=>(v.off||[]).includes(b);
+
+async function tool(name,args={}){
+  try{say(await invoke("tool",{name,args}))}catch(e){say(e)}
+  await refresh(true);
+}
+const edit=(name,args={})=>tool(name,{...args,sound:selected,revision:v.revision});
+async function send(change){
+  if(busy)return; busy=true;
+  try{seen=await invoke("set_control",{change:{sound:selected,op:change,revision:v.revision}});say("")}catch(e){say(e)}
+  busy=false; await refresh(true);
+  if($("auto").checked)await invoke("tool",{name:"play",args:{sound:selected}}).catch(say);
+}
+const set=(path,value)=>{const[name,field]=path.split(".");send({...op(name),[field]:value})};
+
+const fmt=(x,kind)=>kind==="%"?Math.round(x*100)+" %":kind==="int"?String(x):kind==="s"?(x<1?Math.round(x*1000)+" ms":x.toFixed(2)+" s"):kind==="Hz"?Math.round(x)+" Hz":kind==="log"?(x>=100?Math.round(x)+"":x.toFixed(2)):kind?(+x.toFixed(1))+" "+kind:(+x.toFixed(2))+"";
+// Sliders run 0..1000; long ranges are stretched so small values are reachable.
+const curve=(lo,hi,kind)=>kind==="log"?[p=>lo*Math.pow(hi/lo,p),x=>Math.log(x/lo)/Math.log(hi/lo)]
+  :kind==="s"?[p=>lo+(hi-lo)*p*p*p,x=>Math.cbrt((x-lo)/(hi-lo))]:[p=>lo+(hi-lo)*p,x=>(x-lo)/(hi-lo)];
+
+function slider([path,label,lo,hi,kind]){
+  const[name,field]=path.split("."),value=op(name)[field];
+  const[from,to]=curve(lo,hi,kind);
+  const read=()=>{const x=from(input.value/1000);return kind==="int"?Math.round(x):+x.toFixed(4)};
+  const input=el("input",{type:"range",min:0,max:1000,value:Math.round(to(value)*1000),id:path});
+  const out=el("span",{className:"dim",textContent:fmt(value,kind)});
+  input.oninput=()=>out.textContent=fmt(read(),kind);
+  input.onchange=()=>set(path,read());
+  return el("div",{className:"ctl"},el("label",{htmlFor:path,textContent:label}),input,out);
+}
+function control(c){
+  const[path,label,range]=c;
+  if(Array.isArray(range)){
+    const[name,field]=path.split(".");
+    const s=el("select",{id:path},...range.map(o=>el("option",{value:o,textContent:o,selected:op(name)[field]===o})));
+    s.onchange=()=>set(path,s.value);
+    return el("div",{className:"ctl"},el("label",{htmlFor:path,textContent:label}),s);
+  }
+  if(path==="reverse.on"){
+    const box=el("input",{type:"checkbox",id:path,checked:v.reversed});
+    box.onchange=()=>send({op:"reverse"});
+    return el("div",{className:"ctl"},el("label",{htmlFor:path,textContent:label}),el("div",{},box));
+  }
+  if(path==="chop.pattern"){
+    const chop=op("chop"),steps=[...chop.pattern.replace(/\s/g,"")];
+    const row=el("div",{id:"gate"},...steps.map((s,i)=>{
+      const b=el("button",{title:"Step "+(i+1)});b.setAttribute("aria-label","Step "+(i+1));b.setAttribute("aria-pressed",s==="x");
+      b.onclick=()=>{const next=[...steps];next[i]=s==="x"?".":"x";send({...chop,pattern:next.join(""),depth:chop.depth||0.9})};
+      return b}));
+    return row;
+  }
+  return slider(c);
+}
+
+// The envelope as a picture whose corners can be dragged.
+function envelope(){
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.id="env";svg.setAttribute("viewBox","0 0 400 100");svg.setAttribute("preserveAspectRatio","none");
+  const s={...op("shape")},line=document.createElementNS(ns,"path");line.setAttribute("fill","none");line.setAttribute("stroke","#58b8ae");line.setAttribute("stroke-width","2");svg.append(line);
+  const w=t=>Math.cbrt(t/30)*130,t=x=>30*Math.pow(Math.max(0,Math.min(130,x))/130,3);
+  const dots=[0,1,2].map(()=>{const c=document.createElementNS(ns,"path");c.setAttribute("class","dot");svg.append(c);return c});
+  function draw(){
+    const a=6+w(s.attack),d=a+w(s.decay),y=92-s.sustain*84,h=d+50,r=h+w(s.release);
+    line.setAttribute("d",`M6 92 L${a} 8 L${d} ${y} L${h} ${y} L${r} 92`);
+    [[a,8],[d,y],[r,92]].forEach(([x,yy],i)=>{dots[i].setAttribute("d",`M${x} ${yy}h0.01`)});
+  }
+  dots.forEach((dot,i)=>dot.onpointerdown=e=>{
+    dot.setPointerCapture(e.pointerId);
+    dot.onpointermove=m=>{const b=svg.getBoundingClientRect(),x=(m.clientX-b.left)*400/b.width,y=(m.clientY-b.top)*100/b.height;
+      if(i===0)s.attack=t(x-6);
+      else if(i===1){s.decay=t(x-6-w(s.attack));s.sustain=Math.max(0,Math.min(1,(92-y)/84))}
+      else s.release=t(x-6-w(s.attack)-w(s.decay)-50);
+      draw()};
+    dot.onpointerup=()=>{dot.onpointermove=null;send(s)};
+  });
+  draw();return svg;
+}
+
+function drawBlock(){
+  const b=BLOCKS.find(x=>x[0]===block);
+  [...$("chain").children].forEach(c=>c.setAttribute("aria-pressed",c.dataset.block===block));
+  $("bname").textContent=b[1];$("bypass").textContent=isOff(block)?"Turn this block on":"Turn this block off";
+  const parts=[];
+  if(block==="shape")parts.push(envelope());
+  for(const[title,...controls] of b[3])parts.push(el("h3",{textContent:title}),...controls.map(control));
+  $("panel").replaceChildren(...parts);
+}
+
+async function refresh(force){
+  let next=await invoke("view",{selected});
   // Follow along when Claude changes something.
-  if(v.revision!==seen&&seen!==-1&&v.last&&v.last.sound)v=await invoke("view",{selected:v.last.sound});
-  const changed=v.revision!==seen||v.selected!==shown; seen=v.revision; selected=v.selected||"";
-  $("stop").disabled=!v.playing; if(!changed)return; shown=v.selected;
-  $("name").textContent=v.project; $("title").textContent=selected; $("parent").textContent=v.from?"Made from "+v.from:"";
-  $("loop").disabled=!v.has_loop; $("undo").disabled=!v.can_undo; $("redo").disabled=!v.can_redo; $("before").disabled=!v.last;
+  if(!force&&next.revision!==seen&&seen!==-1&&next.last&&next.last.sound)next=await invoke("view",{selected:next.last.sound});
+  $("stop").disabled=!next.playing;
+  const vars=JSON.stringify(next.variations);
+  if(!force&&next.revision===seen&&next.selected===v.selected&&vars===JSON.stringify(v.variations))return;
+  v=next;seen=v.revision;selected=v.selected||"";
+  $("project").replaceChildren(...v.projects.map(p=>el("option",{value:p,textContent:p,selected:p===v.project})));
+  $("title").textContent=selected;$("parent").textContent=v.from?"made from "+v.from:"";
+  $("loop").disabled=!v.has_loop;$("undo").disabled=!v.can_undo;$("redo").disabled=!v.can_redo;$("before").disabled=!v.last;
   $("last").textContent=v.last?"Last change: "+v.last.label:"";
-  $("sounds").replaceChildren(...v.sounds.map(s=>{const b=document.createElement("button");b.textContent=s.name;b.style.paddingLeft=10+s.depth*14+"px";b.setAttribute("aria-pressed",s.name===selected);b.onclick=()=>{selected=s.name;refresh()};return b}));
-  $("steps").replaceChildren(...v.steps.map(s=>{const li=document.createElement("li");li.textContent=s.said;return li}));
+  const notes=[];for(let o=0;o<8;o++)for(const n of["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"])notes.push(n+o);
+  $("note").replaceChildren(...notes.map(n=>el("option",{value:n,textContent:n,selected:n===v.note})));
+  const lengths=[...new Set([0.25,0.5,1,2,4,8,16,32,v.beats])].sort((a,b)=>a-b);
+  $("beats").replaceChildren(...lengths.map(n=>el("option",{value:n,textContent:n+(n===1?" beat":" beats"),selected:n===v.beats})));
+  $("sounds").replaceChildren(...v.sounds.map(s=>{const b=el("button",{textContent:s.name});b.style.paddingLeft=10+s.depth*14+"px";b.setAttribute("aria-pressed",s.name===selected);b.onclick=()=>{selected=s.name;refresh(true)};return b}));
+  $("chain").replaceChildren(...BLOCKS.map(([id,name,about])=>{const b=el("button",{className:isOff(id)?"off":""},el("b",{textContent:name}),el("span",{textContent:isOff(id)?"Off":about}));b.dataset.block=id;b.onclick=()=>{block=id;drawBlock()};return b}));
+  drawBlock();
+  $("steps").replaceChildren(...v.steps.map((s,i)=>{const x=el("button",{textContent:"Remove",title:"Remove this step"});x.onclick=()=>edit("remove_step",{step:i+1});return el("li",{},s.said+" ",x)}));
+  $("vars").hidden=!v.variations.length;
+  $("varlist").replaceChildren(...v.variations.map((label,i)=>{const p=el("button",{textContent:"Play"}),k=el("button",{textContent:"Keep"});p.onclick=()=>tool("play",{variation:i+1});k.onclick=()=>tool("choose_variation",{number:i+1,said:label});return el("div",{className:"row"},el("span",{textContent:(i+1)+". "+label}),el("span",{className:"sp"}),p,k)}));
   try{$("picture").src=await invoke("picture",{sound:selected})}catch(e){say(e)}
 }
-$("play").onclick=()=>run("play",{sound:selected,before:false});
-$("before").onclick=()=>run("play",{sound:selected,before:true});
-$("loop").onclick=()=>run("play",{sound:null,before:false});
-for(const c of["stop","undo","redo"])$(c).onclick=()=>run(c);
-$("connect").onclick=()=>run("connect_claude");
-$("export").onclick=()=>run("export",{sound:selected});
-(async function poll(){try{await refresh()}catch(e){say(e)}setTimeout(poll,600)})();
+
+$("play").onclick=()=>tool("play",{sound:selected});
+$("before").onclick=()=>tool("play",{sound:selected,before:true});
+$("loop").onclick=()=>tool("play",{});
+$("stop").onclick=()=>tool("stop");
+$("undo").onclick=()=>tool("undo");
+$("redo").onclick=()=>tool("redo");
+$("export").onclick=()=>tool("export",{sound:selected});
+$("connect").onclick=async()=>{try{say(await invoke("connect_claude"))}catch(e){say(e)}};
+$("bypass").onclick=()=>edit("set_block",{block,on:isOff(block)});
+$("note").onchange=()=>edit("set_controls",{said:"By hand: note",note:$("note").value});
+$("beats").onchange=()=>edit("set_controls",{said:"By hand: length",beats:+$("beats").value});
+$("del").onclick=()=>edit("delete_sound");
+for(const[id,from] of[["copy",true],["bare",false]])$(id).onclick=async()=>{
+  const name=$("sname").value.trim();if(!name)return say("Type a name for the new sound first.");
+  selected=name;await tool("create_sound",{name,said:"Made by hand",...(from?{from:v.selected}:{})});$("sname").value="";
+};
+$("project").onchange=()=>{selected="";tool("open_project",{name:$("project").value})};
+$("pnew").onclick=()=>{const name=$("pname").value.trim();if(!name)return say("Type a name for the project first.");selected="";$("pname").value="";tool("open_project",{name})};
+(async function poll(){try{if(!busy&&!document.querySelector("input[type=range]:active"))await refresh(false)}catch(e){say(e)}setTimeout(poll,700)})();
 </script></body></html>

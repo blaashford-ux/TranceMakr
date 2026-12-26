@@ -4,16 +4,11 @@ mod sound_card;
 
 use base64::Engine;
 use std::sync::{Arc, Mutex};
-use studio::session::{Named, Play};
+use studio::session::HandSet;
 use studio::{lock, Session, Shared};
 use tauri::{Manager, State};
 
-#[tauri::command]
-fn view(shared: State<Shared>, selected: String) -> serde_json::Value {
-    lock(&shared).view(&selected)
-}
-
-/// Run slow work away from the window so it stays responsive.
+/// Run work away from the window so it stays responsive.
 async fn with<T: Send + 'static>(
     shared: State<'_, Shared>,
     work: impl FnOnce(&mut Session) -> Result<T, String> + Send + 'static,
@@ -25,50 +20,31 @@ async fn with<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn play(
+async fn view(shared: State<'_, Shared>, selected: String) -> Result<serde_json::Value, String> {
+    with(shared, move |s| Ok(s.view(&selected))).await
+}
+
+/// Buttons do exactly what Claude's tools do.
+#[tauri::command]
+async fn tool(
     shared: State<'_, Shared>,
-    sound: Option<String>,
-    before: bool,
+    name: String,
+    args: serde_json::Value,
 ) -> Result<String, String> {
     with(shared, move |s| {
-        let request = Play {
-            sound,
-            before,
-            variation: None,
-        };
-        s.play(request).map(|r| r.text)
+        studio::server::dispatch(s, &name, args).map(|r| r.text)
     })
     .await
 }
 
 #[tauri::command]
-async fn stop(shared: State<'_, Shared>) -> Result<String, String> {
-    with(shared, |s| s.stop().map(|r| r.text)).await
-}
-
-#[tauri::command]
-async fn undo(shared: State<'_, Shared>) -> Result<String, String> {
-    with(shared, |s| s.undo().map(|r| r.text)).await
-}
-
-#[tauri::command]
-async fn redo(shared: State<'_, Shared>) -> Result<String, String> {
-    with(shared, |s| s.redo().map(|r| r.text)).await
-}
-
-#[tauri::command]
-async fn export(shared: State<'_, Shared>, sound: String) -> Result<String, String> {
-    with(shared, move |s| {
-        s.export(studio::session::Export { sound: Some(sound) })
-            .map(|r| r.text)
-    })
-    .await
+async fn set_control(shared: State<'_, Shared>, change: HandSet) -> Result<u64, String> {
+    with(shared, move |s| s.hand_set(change)).await
 }
 
 #[tauri::command]
 async fn picture(shared: State<'_, Shared>, sound: String) -> Result<String, String> {
     with(shared, move |s| {
-        let Named { sound } = Named { sound };
         let png = s.picture(&sound)?;
         Ok(format!(
             "data:image/png;base64,{}",
@@ -133,11 +109,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             view,
-            play,
-            stop,
-            undo,
-            redo,
-            export,
+            tool,
+            set_control,
             picture,
             connect_claude
         ])

@@ -16,6 +16,7 @@ fn project(base: &[Op]) -> Project {
             from: None,
             note: "A3".into(),
             beats: 2.0,
+            off: vec![],
             steps: vec![Step {
                 say: "base".into(),
                 ops: base.to_vec(),
