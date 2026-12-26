@@ -6,7 +6,7 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
-version = "0.4.0"
+version = "0.5.0"
 
 [workspace.dependencies]
 dsp = { path = "crates/dsp" }
@@ -23,6 +23,8 @@ rmcp = { version = "3.17", default-features = false, features = ["base64", "serv
 png = "0.18"
 base64 = "0.22"
 rtrb = "0.4"
+mp3lame-encoder = "0.2"
+symphonia = { version = "0.5", default-features = false, features = ["flac", "mp3", "pcm", "wav"] }
 getrandom = "0.3"
 dirs = "6"
 words = { path = "crates/words" }

@@ -15,6 +15,9 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
     pub sounds: Vec<Sound>,
+    /// Settings for the finished mix.
+    #[serde(default)]
+    pub master: Master,
     pub tracks: Vec<Track>,
 }
 
@@ -187,10 +190,86 @@ pub struct Track {
     pub level_db: f32,
     #[serde(default)]
     pub pan: f32,
+    #[serde(flatten)]
+    pub strip: Strip,
     pub parts: Vec<Part>,
     /// Changes over time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ramps: Vec<Ramp>,
+}
+
+/// The rest of a sound's mixer strip.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Strip {
+    /// Tone, in decibels, -15 to 15.
+    pub low_db: f32,
+    pub mid_db: f32,
+    pub high_db: f32,
+    /// 0 to 1: evens out and thickens the hits.
+    pub punch: f32,
+    /// 0 to 1: how much goes to the shared room.
+    pub reverb: f32,
+    /// 0 to 1: how much goes to the shared echo.
+    pub echo: f32,
+    pub mute: bool,
+    /// Which group fader it follows, if not the one its name suggests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<Group>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Group {
+    Drums,
+    Bass,
+    Music,
+    Effects,
+}
+
+impl Group {
+    /// The group a sound's name suggests.
+    pub fn of(sound: &str) -> Self {
+        let name = sound.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+        if has(&["riser", "fall", "impact", "reverse", "suck", "sweep"]) {
+            Group::Effects
+        } else if has(&[
+            "kick", "clap", "snare", "hat", "cymbal", "roll", "crash", "perc",
+        ]) {
+            Group::Drums
+        } else if has(&["bass"]) {
+            Group::Bass
+        } else {
+            Group::Music
+        }
+    }
+}
+
+/// Group faders and the final stage, all in decibels except `glue`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Master {
+    pub drums_db: f32,
+    pub bass_db: f32,
+    pub music_db: f32,
+    pub effects_db: f32,
+    pub low_db: f32,
+    pub mid_db: f32,
+    pub high_db: f32,
+    /// 0 to 1: gentle compression that holds the mix together.
+    pub glue: f32,
+}
+
+impl Master {
+    pub fn group_db(&self, group: Group) -> f32 {
+        match group {
+            Group::Drums => self.drums_db,
+            Group::Bass => self.bass_db,
+            Group::Music => self.music_db,
+            Group::Effects => self.effects_db,
+        }
+    }
 }
 
 /// A pattern repeated through a section, or through bars of the whole track.
@@ -499,8 +578,27 @@ impl Project {
         if !(1..=MAX_BARS).contains(&self.total_bars()) {
             return Err(format!("a track is 1 to {MAX_BARS} bars"));
         }
+        let tone = |v: f32| (-15.0..=15.0).contains(&v);
+        let part = |v: f32| (0.0..=1.0).contains(&v);
+        let m = &self.master;
+        let faders = [m.drums_db, m.bass_db, m.music_db, m.effects_db];
+        if !(faders.into_iter().all(tone)
+            && [m.low_db, m.mid_db, m.high_db].into_iter().all(tone)
+            && part(m.glue))
+        {
+            return Err("group and master levels are -15 to 15, glue 0 to 1".into());
+        }
         for t in &self.tracks {
             self.sound(&t.sound)?;
+            let s = &t.strip;
+            if !([s.low_db, s.mid_db, s.high_db].into_iter().all(tone)
+                && [s.punch, s.reverb, s.echo].into_iter().all(part))
+            {
+                return Err(format!(
+                    "'{}': tone is -15 to 15; punch, reverb and echo 0 to 1",
+                    t.sound
+                ));
+            }
             if !(-60.0..=12.0).contains(&t.level_db) || !(-1.0..=1.0).contains(&t.pan) {
                 return Err(format!("'{}': level is -60 to 12, pan -1 to 1", t.sound));
             }

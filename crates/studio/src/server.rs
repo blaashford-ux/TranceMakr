@@ -1,5 +1,6 @@
 //! The tools Claude sees.
 
+use crate::session::finish::CheckMix;
 use crate::session::track::*;
 use crate::session::*;
 use crate::{lock, Shared};
@@ -33,6 +34,7 @@ Building a track:
 - set_arrangement lays out sections (trance usually uses multiples of 8 bars: intro, groove, breakdown, build, drop, outro). Then write patterns into each.
 - automate gives movement: open a lowpass through a build. add_transition places risers, rolls and booms.
 - Ask for their ideas first. Offer a melody or bassline only if they want one, or as variations.
+- When the arrangement is there, check_mix and act on what it finds with set_mix and set_master, a little at a time. Then export (club is loudest; streaming for Spotify and the like).
 - Sounds whose names contain \"kick\" make the others duck, if their pump is on.";
 
 fn schema<T: JsonSchema>() -> Value {
@@ -95,7 +97,9 @@ pub fn tools() -> Vec<Tool> {
         ("set_arrangement", "Lay out, rename, resize or reorder the sections, and set tempo.", schema::<SetArrangement>()),
         ("write_pattern", "Set what a sound plays in a section, and hear it.", schema::<WritePattern>()),
         ("clear_pattern", "Take a sound out of a section or the whole track.", schema::<ClearPattern>()),
-        ("set_mix", "Volume and left-right position of a sound in the track.", schema::<SetMix>()),
+        ("set_mix", "Volume, position, tone, punch, reverb and echo of one sound in the track.", schema::<SetMix>()),
+        ("set_master", "Group faders (drums, bass, music, effects) and the tone and glue of the whole mix.", schema::<SetMaster>()),
+        ("check_mix", "Listen over the whole track and say what is off, optionally against a reference track.", schema::<CheckMix>()),
         ("automate", "Change volume or brightness steadily through a section.", schema::<SetRamp>()),
         ("add_transition", "Add a riser, fall, impact, roll or reverse cymbal around a section.", schema::<AddTransition>()),
         (
@@ -134,7 +138,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         (
             "export",
-            "Write a sound or the whole track to a WAV file in the projects folder.",
+            "Save the finished track (mastered) or one sound, as WAV, FLAC or MP3, in the projects folder.",
             schema::<Export>(),
         ),
     ];
@@ -167,6 +171,8 @@ pub fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
         "write_pattern" => session.write_pattern(args(input)?),
         "clear_pattern" => session.clear_pattern(args(input)?),
         "set_mix" => session.set_mix(args(input)?),
+        "set_master" => session.set_master(args(input)?),
+        "check_mix" => session.check_mix(args(input)?),
         "automate" => session.automate(args(input)?),
         "add_transition" => session.add_transition(args(input)?),
         "analyze" => session.analyze(args(input)?),

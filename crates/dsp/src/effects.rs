@@ -132,16 +132,13 @@ pub fn reverb(audio: &mut Stereo, size: f32, mix: f32, sample_rate: f32) {
 pub fn limit(audio: &mut Stereo, ceiling: f32, sample_rate: f32) {
     let look = (0.004 * sample_rate) as usize;
     let release = (-1.0 / (0.08 * sample_rate)).exp();
-    // Estimate peaks that fall between samples.
+    // Peaks that fall between samples count too.
+    let between = crate::meter::peaks_between(audio);
     let need: Vec<f32> = (0..audio.len())
         .map(|i| {
-            let mut p = 0.0f32;
-            for c in 0..2 {
-                let at = |j: usize| audio.get(j).map_or(0.0, |s| s[c]);
-                let (a, b, cc, d) = (at(i.wrapping_sub(1)), at(i), at(i + 1), at(i + 2));
-                let mid = (9.0 * (b + cc) - a - d) / 16.0;
-                p = p.max(b.abs()).max(mid.abs());
-            }
+            let here = audio[i][0].abs().max(audio[i][1].abs());
+            let before = if i > 0 { between[i - 1] } else { 0.0 };
+            let p = here.max(between[i]).max(before);
             (ceiling / p.max(1e-9)).min(1.0)
         })
         .collect();

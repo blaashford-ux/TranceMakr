@@ -100,6 +100,72 @@ pub fn measure(audio: &[[f32; 2]], sample_rate: u32) -> Measures {
     }
 }
 
+/// Names and edges of the ranges a whole mix is judged by.
+pub const BANDS: [(&str, f32, f32); 6] = [
+    ("sub", 20.0, 60.0),
+    ("bass", 60.0, 200.0),
+    ("low middle", 200.0, 500.0),
+    ("middle", 500.0, 2000.0),
+    ("presence", 2000.0, 6000.0),
+    ("air", 6000.0, 20000.0),
+];
+
+/// How a finished mix measures.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Balance {
+    pub lufs: f32,
+    /// dBTP.
+    pub true_peak_db: f32,
+    /// Each range of `BANDS`, in dB relative to the whole.
+    pub bands_db: [f32; 6],
+    /// Loud moments above the average, in dB: low means squashed.
+    pub crest_db: f32,
+    /// Level lost when played in mono, in dB.
+    pub mono_loss_db: f32,
+}
+
+pub fn balance(audio: &[[f32; 2]], sample_rate: u32) -> Balance {
+    const N: usize = 1 << 14;
+    let fft = FftPlanner::new().plan_fft_forward(N);
+    let mut power = vec![0.0f64; N / 2];
+    for block in audio.chunks(N) {
+        for c in 0..2 {
+            let mut buf = vec![Complex::new(0.0f32, 0.0); N];
+            for (i, (b, s)) in buf.iter_mut().zip(block).enumerate() {
+                let w = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / N as f32).cos();
+                b.re = s[c] * w;
+            }
+            fft.process(&mut buf);
+            for (p, v) in power.iter_mut().zip(&buf) {
+                *p += f64::from(v.norm_sqr());
+            }
+        }
+    }
+    let bin = sample_rate as f32 / N as f32;
+    let total = power.iter().sum::<f64>().max(1e-20);
+    let bands_db = BANDS.map(|(_, lo, hi)| {
+        let from = (lo / bin) as usize;
+        let to = ((hi / bin) as usize).min(N / 2);
+        let part: f64 = power[from..to].iter().sum();
+        10.0 * (part / total).max(1e-9).log10() as f32
+    });
+    let count = (audio.len() * 2).max(1) as f32;
+    let square = audio.iter().flatten().map(|v| v * v).sum::<f32>() / count;
+    let peak = audio.iter().flatten().fold(0.0f32, |m, v| m.max(v.abs()));
+    let mono = audio
+        .iter()
+        .map(|s| (0.5 * (s[0] + s[1])).powi(2))
+        .sum::<f32>()
+        / audio.len().max(1) as f32;
+    Balance {
+        lufs: dsp::meter::lufs(audio),
+        true_peak_db: dsp::meter::true_peak_db(audio),
+        bands_db,
+        crest_db: db(peak) - db(square.sqrt()),
+        mono_loss_db: (db(square.sqrt()) - db(mono.sqrt())).max(0.0),
+    }
+}
+
 const W: usize = 800;
 const WAVE_H: usize = 140;
 const SPEC_H: usize = 220;

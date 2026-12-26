@@ -1,8 +1,9 @@
 //! Building the track: sections, patterns, levels, changes over time, transitions.
 
+use super::finish::Style;
 use super::{blank_sound, check_name, Outcome, Session};
 use engine::patch::Patch;
-use project::{Automate, FilterKind, Op, Part, Project, Ramp, Section, Step, Track};
+use project::{Automate, FilterKind, Group, Op, Part, Project, Ramp, Section, Step, Track};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -61,6 +62,35 @@ pub struct SetMix {
     pub level_db: Option<f32>,
     /// -1 (left) to 1 (right).
     pub pan: Option<f32>,
+    /// Tone in decibels, -15 to 15.
+    pub low_db: Option<f32>,
+    pub mid_db: Option<f32>,
+    pub high_db: Option<f32>,
+    /// 0 to 1: thicker, more even hits.
+    pub punch: Option<f32>,
+    /// 0 to 1: send to the shared room.
+    pub reverb: Option<f32>,
+    /// 0 to 1: send to the shared echo.
+    pub echo: Option<f32>,
+    pub mute: Option<bool>,
+    /// Which group fader it follows.
+    pub group: Option<Group>,
+    pub revision: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetMaster {
+    /// Group faders, -15 to 15 dB.
+    pub drums_db: Option<f32>,
+    pub bass_db: Option<f32>,
+    pub music_db: Option<f32>,
+    pub effects_db: Option<f32>,
+    /// Tone of the whole mix, -15 to 15 dB (stay within a few).
+    pub low_db: Option<f32>,
+    pub mid_db: Option<f32>,
+    pub high_db: Option<f32>,
+    /// 0 to 1: gentle compression that holds the mix together.
+    pub glue: Option<f32>,
     pub revision: u64,
 }
 
@@ -174,6 +204,7 @@ fn lane<'a>(project: &'a mut Project, sound: &str) -> &'a mut Track {
                 pan: 0.0,
                 parts: Vec::new(),
                 ramps: Vec::new(),
+                strip: Default::default(),
             });
             project.tracks.len() - 1
         }
@@ -308,7 +339,7 @@ impl Session {
         let mut text = format!("{label}. Revision {}.", self.revision);
         if let Some(section) = play {
             if !self.project.tracks.is_empty() {
-                self.play_track(false, Some(&section), false)?;
+                self.play_track(false, Some(&section), false, None)?;
                 text += &format!(" Playing {section}.");
             }
         }
@@ -321,6 +352,7 @@ impl Session {
         before: bool,
         section: Option<&str>,
         looping: bool,
+        finished: Option<Style>,
     ) -> Result<(), String> {
         let project = match before {
             true => {
@@ -351,6 +383,7 @@ impl Session {
             project,
             &engine::Options {
                 bars,
+                finish: finished.map(Style::target),
                 ..Default::default()
             },
         )?
@@ -387,7 +420,7 @@ impl Session {
                         ))
                     })
                     .collect();
-                serde_json::json!({"sound": t.sound, "level_db": t.level_db, "pan": t.pan, "plays": plays, "changes_over_time": t.ramps})
+                serde_json::json!({"sound": t.sound, "level_db": t.level_db, "pan": t.pan, "plays": plays, "changes_over_time": t.ramps, "strip": t.strip})
             })
             .collect();
         let bars = self.project.total_bars();
@@ -398,6 +431,7 @@ impl Session {
             "length": format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60),
             "sections": sections,
             "lanes": lanes,
+            "master": self.project.master,
             "revision": self.revision,
         })
         .to_string()
@@ -540,11 +574,36 @@ impl Session {
         let track = lane(&mut after, &a.sound);
         track.level_db = a.level_db.unwrap_or(track.level_db);
         track.pan = a.pan.unwrap_or(track.pan);
-        let label = format!(
-            "{} at {:.0} dB, pan {:.1}",
-            a.sound, track.level_db, track.pan
-        );
+        let strip = &mut track.strip;
+        strip.low_db = a.low_db.unwrap_or(strip.low_db);
+        strip.mid_db = a.mid_db.unwrap_or(strip.mid_db);
+        strip.high_db = a.high_db.unwrap_or(strip.high_db);
+        strip.punch = a.punch.unwrap_or(strip.punch);
+        strip.reverb = a.reverb.unwrap_or(strip.reverb);
+        strip.echo = a.echo.unwrap_or(strip.echo);
+        strip.mute = a.mute.unwrap_or(strip.mute);
+        strip.group = a.group.or(strip.group);
+        let label = format!("Mixed {}", a.sound);
         self.arranged(after, label, None)
+    }
+
+    pub fn set_master(&mut self, a: SetMaster) -> Outcome {
+        self.check_revision(a.revision)?;
+        let mut after = self.project.clone();
+        let m = &mut after.master;
+        for (field, value) in [
+            (&mut m.drums_db, a.drums_db),
+            (&mut m.bass_db, a.bass_db),
+            (&mut m.music_db, a.music_db),
+            (&mut m.effects_db, a.effects_db),
+            (&mut m.low_db, a.low_db),
+            (&mut m.mid_db, a.mid_db),
+            (&mut m.high_db, a.high_db),
+            (&mut m.glue, a.glue),
+        ] {
+            *field = value.unwrap_or(*field);
+        }
+        self.arranged(after, "Adjusted the overall mix".into(), None)
     }
 
     pub fn automate(&mut self, a: SetRamp) -> Outcome {

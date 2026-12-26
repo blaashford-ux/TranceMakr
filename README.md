@@ -28,6 +28,14 @@ riser or other lead-in, or make it open up or fade. Click a square where a sound
 section to draw what it plays there, or use a quick rhythm. Or ask Claude: "lay out a
 six minute track and start with a kick and bass in the intro."
 
+## Finishing
+
+On the **Mix** screen, balance the sounds, press **Check the mix** for plain-language
+advice, then **Save**. "Club" is loud (-8 LUFS); "Streaming" is a little quieter
+(-10 LUFS) for services that turn music down anyway. You get WAV and MP3, plus FLAC or
+each sound separately if you tick them. To compare with a favourite track, put its file
+in `Documents\TranceMakr\references`.
+
 ## Things to try
 
 - "Make a new project. Start from a pure tone and make me a deep thump."
@@ -40,12 +48,14 @@ Songs and exported sounds are saved in `Documents\TranceMakr`.
 
 ## Where it is
 
-Milestones 2 to 4: make sounds and arrange them into a track, by talking to Claude or by
-hand. The "One wave" demo is a short two-section track. Finishing tools (mix, master,
-MP3 export) come in milestone 5; a track can already be saved as a WAV file.
+Milestones 2 to 5: make sounds, arrange them into a track, mix it and save the finished
+file, by talking to Claude or by hand. The "One wave" demo is a short two-section track.
 
 ## For developers
 
 `cargo test` runs everything except the window. `cargo run --release -p trancemakr-cli --
 render projects/one-wave.json renders` renders the demo to WAV files. The Windows
 package is built by CI.
+
+MP3 files are made with [LAME](https://lame.sourceforge.io/) (LGPL), built from source
+by the `mp3lame-encoder` crate.

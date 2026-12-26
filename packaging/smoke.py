@@ -45,7 +45,7 @@ try:
     reply(1)
     send({"method": "notifications/initialized"})
     send({"id": 2, "method": "tools/list"})
-    assert len(reply(2)["tools"]) >= 27
+    assert len(reply(2)["tools"]) >= 29
     time.sleep(3)
     assert not running(), "connecting opened the app"
     send({"id": 3, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}})
@@ -55,7 +55,11 @@ try:
     send({"id": 4, "method": "tools/call", "params": {"name": "get_track", "arguments": {}}})
     track = reply(4)["content"][0]["text"]
     assert "sections" in track, track
-    print("ok:", text)
+    send({"id": 5, "method": "tools/call", "params": {"name": "export",
+          "arguments": {"sound": "Sine", "formats": ["wav", "flac", "mp3"]}}})
+    saved = reply(5)["content"][0]["text"]
+    assert saved.startswith("Saved") and ".mp3" in saved, saved
+    print("ok:", text, saved)
 finally:
     watchdog.cancel()
     bridge.kill()

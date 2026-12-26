@@ -85,7 +85,10 @@ fn from_nothing_to_an_arranged_track() {
     s.ok("play", json!({}));
     s.ok("play", json!({"before": true}));
     let saved = s.ok("export", json!({}));
-    assert!(saved.contains("Night - track.wav"), "{saved}");
+    assert!(
+        saved.contains("Night - track (club).wav") && saved.contains(".mp3"),
+        "{saved}"
+    );
 
     // Renaming keeps what plays there; removing drops it.
     s.ok(

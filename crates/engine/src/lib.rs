@@ -4,9 +4,9 @@ pub mod patch;
 pub mod voice;
 
 use dsp::osc::Tables;
-use dsp::{db_to_gain, effects, peak, Stereo};
+use dsp::{channel, db_to_gain, effects, meter, peak, Stereo};
 use patch::Patch;
-use project::{note_number, Automate, Project, Track};
+use project::{note_number, Automate, Group, Master, Project, Strip, Track};
 use std::collections::HashMap;
 
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -263,6 +263,8 @@ pub struct Options {
     /// First and last bar to render; the whole track if `None`.
     pub bars: Option<(u32, u32)>,
     pub keep_tracks: bool,
+    /// Master to this loudness, as for release.
+    pub finish: Option<Target>,
 }
 
 /// Bars rendered before the part asked for, so echoes and tails are in place.
@@ -295,10 +297,15 @@ pub fn render(project: &Project, options: &Options) -> Result<Mix, String> {
         if notes.is_empty() {
             return Ok(Stereo::new());
         }
-        let reference = reference_peak(project, track, &patch)?;
+        let reference = reference_peak(project, track, &patch)?.max(1e-6);
         let mut bus = play(&patch, tables(), &notes, project.bpm, &kicks);
+        // From here the pattern's loudest point is 1.
+        bus.iter_mut()
+            .for_each(|s| *s = [s[0] / reference, s[1] / reference]);
+        strip(&track.strip, &mut bus);
         automate(project, track, &mut bus, from);
-        let level = db_to_gain(track.level_db) / reference.max(1e-6);
+        let group = track.strip.group.unwrap_or_else(|| Group::of(&track.sound));
+        let level = db_to_gain(track.level_db + project.master.group_db(group));
         let gain = [
             level * (1.0 - track.pan.max(0.0)),
             level * (1.0 + track.pan.min(0.0)),
@@ -310,9 +317,12 @@ pub fn render(project: &Project, options: &Options) -> Result<Mix, String> {
 
     let mut audio = vec![[0.0; 2]; to - from];
     let mut tracks = Vec::new();
+    // What each track sends to the shared room and echo.
+    let mut sends = [vec![[0.0f32; 2]; to - from], vec![[0.0f32; 2]; to - from]];
+    let playing: Vec<&Track> = project.tracks.iter().filter(|t| !t.strip.mute).collect();
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     // A few tracks at a time, mixed in order so the result is repeatable.
-    for group in project.tracks.chunks(workers) {
+    for group in playing.chunks(workers) {
         let buses: Vec<Result<Stereo, String>> = std::thread::scope(|scope| {
             let running: Vec<_> = group.iter().map(|t| scope.spawn(|| one(t))).collect();
             running
@@ -323,21 +333,58 @@ pub fn render(project: &Project, options: &Options) -> Result<Mix, String> {
         for (track, bus) in group.iter().zip(buses) {
             let bus = bus?;
             mix_into(&mut audio, &bus, 0, [1.0, 1.0]);
+            let strip = &track.strip;
+            for (send, amount) in sends.iter_mut().zip([strip.reverb, strip.echo]) {
+                if amount > 0.0 {
+                    mix_into(send, &bus, 0, [amount, amount]);
+                }
+            }
             if options.keep_tracks {
                 tracks.push((track.sound.clone(), bus));
             }
         }
     }
+    let echo_samples = (45.0 / project.bpm * SAMPLE_RATE as f32) as usize; // dotted eighth
+    let [room, echo] = sends;
+    add_wet(&mut audio, room, |a| {
+        effects::reverb(a, 0.6, 0.9, SAMPLE_RATE as f32)
+    });
+    add_wet(&mut audio, echo, |a| {
+        effects::ping_pong(a, echo_samples, 0.4, 0.9)
+    });
     audio.drain(..skip.min(audio.len()));
-    master(&mut audio);
+    master_chain(&project.master, &mut audio);
+    match options.finish {
+        None => finalise(&mut audio, MASTER_GAIN, CEILING),
+        Some(target) => finish(&mut audio, target),
+    }
     Ok(Mix { audio, tracks })
 }
 
-/// Fixed, so a quiet section stays quieter than a full one.
-const MASTER_GAIN: f32 = 1.577;
+fn strip(strip: &Strip, bus: &mut Stereo) {
+    let sr = SAMPLE_RATE as f32;
+    channel::tone(bus, strip.low_db, strip.mid_db, strip.high_db, sr);
+    if strip.punch > 0.0 {
+        let p = strip.punch;
+        channel::compress(bus, -6.0 - 14.0 * p, 1.0 + 3.0 * p, 4.0 * p, sr);
+    }
+}
 
-/// Remove rumble, push into a soft clipper, then limit.
-fn master(audio: &mut Stereo) {
+/// Mix in only what `effect` adds to what was sent to it.
+fn add_wet(mix: &mut Stereo, send: Stereo, effect: impl FnOnce(&mut Stereo)) {
+    if send.iter().all(|s| *s == [0.0; 2]) {
+        return;
+    }
+    let mut wet = send.clone();
+    effect(&mut wet);
+    for ((m, w), dry) in mix.iter_mut().zip(wet).zip(send) {
+        m[0] += w[0] - dry[0];
+        m[1] += w[1] - dry[1];
+    }
+}
+
+/// Everything on the master bus before loudness.
+fn master_chain(master: &Master, audio: &mut Stereo) {
     use dsp::filter::{Kind, Svf};
     let sr = SAMPLE_RATE as f32;
     for c in 0..2 {
@@ -347,8 +394,59 @@ fn master(audio: &mut Stereo) {
             .iter_mut()
             .for_each(|s| s[c] = rumble.process(Kind::High, s[c]));
     }
+    channel::tone(audio, master.low_db, master.mid_db, master.high_db, sr);
+    if master.glue > 0.0 {
+        let g = master.glue;
+        channel::compress(audio, -10.0, 1.0 + 1.5 * g, 2.0 * g, sr);
+    }
+    channel::centre_bass(audio, 120.0, sr);
+}
+
+/// Fixed for listening while working, so a quiet section stays quieter than a
+/// full one.
+const MASTER_GAIN: f32 = 1.577;
+
+/// Push into a soft clipper, then limit true peaks.
+fn finalise(audio: &mut Stereo, gain: f32, ceiling: f32) {
     audio
         .iter_mut()
-        .for_each(|s| *s = s.map(|v| (v * MASTER_GAIN * 0.8).tanh() / 0.8));
-    effects::limit(audio, CEILING, sr);
+        .for_each(|s| *s = s.map(|v| (v * gain * 0.8).tanh() / 0.8));
+    effects::limit(audio, ceiling, SAMPLE_RATE as f32);
+}
+
+/// How loud the finished file should be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Target {
+    pub lufs: f32,
+    /// Highest true peak, in dBTP.
+    pub peak_db: f32,
+}
+
+impl Target {
+    pub const CLUB: Target = Target {
+        lufs: -8.0,
+        peak_db: -1.0,
+    };
+    pub const STREAMING: Target = Target {
+        lufs: -10.0,
+        peak_db: -2.0,
+    };
+}
+
+/// Find the drive that lands on the target loudness.
+fn finish(audio: &mut Stereo, target: Target) {
+    // A hair under, so measurement differences cannot take it over.
+    let ceiling = db_to_gain(target.peak_db - 0.15);
+    let source = std::mem::take(audio);
+    let mut gain_db = (target.lufs - meter::lufs(&source)).clamp(-24.0, 30.0);
+    for _ in 0..5 {
+        *audio = source.clone();
+        finalise(audio, db_to_gain(gain_db), ceiling);
+        let short = target.lufs - meter::lufs(audio);
+        if short.abs() < 0.2 || gain_db >= 30.0 {
+            break;
+        }
+        // Limiting eats some of each boost, so push a little further.
+        gain_db = (gain_db + short * 1.3).min(30.0);
+    }
 }

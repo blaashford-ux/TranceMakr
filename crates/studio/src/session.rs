@@ -1,5 +1,6 @@
 //! The open project and everything that can be done to it.
 
+pub mod finish;
 pub mod track;
 
 use crate::player::Output;
@@ -150,6 +151,8 @@ pub struct Play {
     pub sound: Option<String>,
     /// One section of the track, repeating. Omit for the whole track.
     pub section: Option<String>,
+    /// Play the track at its finished loudness, as it would export.
+    pub finished: Option<finish::Style>,
     /// "before" plays it as it was before the last change.
     #[serde(default)]
     pub before: bool,
@@ -185,6 +188,13 @@ pub struct ChooseVariation {
 pub struct Export {
     /// A sound to export. Omit to export the whole track.
     pub sound: Option<String>,
+    /// "club" (loud, the default) or "streaming".
+    pub style: Option<finish::Style>,
+    /// Any of wav, flac, mp3. Default wav and mp3 for the track, wav for a sound.
+    pub formats: Option<Vec<finish::Format>>,
+    /// Also save each sound in the track as its own file.
+    #[serde(default)]
+    pub parts: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -250,6 +260,7 @@ fn blank(name: &str) -> Project {
             energy: 5,
         }],
         sounds: vec![sine],
+        master: Default::default(),
         tracks: Vec::new(),
     }
 }
@@ -790,7 +801,12 @@ impl Session {
         }
         let when = if a.before { "as it was before" } else { "now" };
         let Some(name) = a.sound else {
-            self.play_track(a.before, a.section.as_deref(), a.section.is_some())?;
+            self.play_track(
+                a.before,
+                a.section.as_deref(),
+                a.section.is_some(),
+                a.finished,
+            )?;
             let what = a.section.unwrap_or_else(|| "the whole track".into());
             return Ok(format!("Playing {what} {when}.").into());
         };
@@ -928,42 +944,6 @@ impl Session {
         self.get_project()
     }
 
-    pub fn export(&self, a: Export) -> Outcome {
-        let (name, audio) = match &a.sound {
-            Some(s) => {
-                self.find(s)?;
-                (s.clone(), engine::audition(&self.project, s, None)?)
-            }
-            None => {
-                if self.project.tracks.is_empty() {
-                    return Err("the track is empty; name a sound to export".into());
-                }
-                (
-                    "track".to_string(),
-                    engine::render(&self.project, &engine::Options::default())?.audio,
-                )
-            }
-        };
-        let folder = self.dir.join("exports");
-        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let path = folder.join(format!("{} - {name}.wav", self.project.name));
-        let spec = hound::WavSpec {
-            channels: 2,
-            sample_rate: SAMPLE_RATE,
-            bits_per_sample: 24,
-            sample_format: hound::SampleFormat::Int,
-        };
-        let write = || -> Result<(), hound::Error> {
-            let mut w = hound::WavWriter::create(&path, spec)?;
-            for s in audio.iter().flatten() {
-                w.write_sample((s.clamp(-1.0, 1.0) * 8_388_607.0) as i32)?;
-            }
-            w.finalize()
-        };
-        write().map_err(|e| format!("could not write the file: {e}"))?;
-        Ok(format!("Saved {}", path.display()).into())
-    }
-
     fn project_names(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(&self.dir)
             .into_iter()
@@ -1008,6 +988,8 @@ impl Session {
             "has_loop": !self.project.tracks.is_empty(),
             "sections": sections,
             "lanes": self.project.tracks,
+            "master": self.project.master,
+            "references": self.references(),
             "sounds": sounds,
             "selected": selected.map(|s| &s.name),
             "from": selected.and_then(|s| s.from.as_ref()),

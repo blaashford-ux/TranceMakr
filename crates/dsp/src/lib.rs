@@ -1,7 +1,9 @@
 //! Signal-processing building blocks. Nothing here knows about songs.
 
+pub mod channel;
 pub mod effects;
 pub mod filter;
+pub mod meter;
 pub mod osc;
 pub mod resample;
 

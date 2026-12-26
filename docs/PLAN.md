@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2, 3 and 4 built, awaiting trial. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 5 built, awaiting trial. **Windows only.**
 
 ## Approach
 
@@ -86,6 +86,8 @@ tests/        reference renders and scripted conversations
 2. True-peak limiter and loudness targets, checked against an independent tool.
 3. Mix check in plain language; optional reference-track comparison.
 4. Export to WAV, FLAC and separate parts.
+
+*As built: each sound has tone, punch, room, echo and mute; groups are faders (drums, bass, music, effects) without their own processing; loudness and true peak were checked against ffmpeg. MP3 (320 kbps) was added. The mix check's rules without a reference are rough rules of thumb. The blind comparison is yours to do.*
 
 **Done when** exports meet the targets and, in a loudness-matched blind comparison, you don't reliably pick yours as the amateur track.
 
