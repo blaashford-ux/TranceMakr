@@ -1,5 +1,6 @@
 //! The project file: sounds (a family tree of steps) and where they play.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -35,7 +36,7 @@ pub struct Step {
     pub ops: Vec<Op>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Wave {
     Sine,
@@ -43,7 +44,7 @@ pub enum Wave {
     Square,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FilterKind {
     Low,
@@ -52,7 +53,7 @@ pub enum FilterKind {
 }
 
 /// One change to a sound. Later settings of the same kind replace earlier ones.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
     Wave {
@@ -166,6 +167,111 @@ pub struct Part {
     pub notes: Vec<(f32, f32, String, f32)>,
 }
 
+impl Op {
+    /// Refuse values that would be unsafe or absurd, saying which.
+    pub fn check(&self) -> Result<(), String> {
+        let within = |what: &str, v: f32, lo: f32, hi: f32| {
+            if v.is_finite() && (lo..=hi).contains(&v) {
+                Ok(())
+            } else {
+                Err(format!("{what} must be between {lo} and {hi}, not {v}"))
+            }
+        };
+        match *self {
+            Op::Wave { .. } | Op::Reverse => Ok(()),
+            Op::Copies {
+                count,
+                cents,
+                width,
+            } => {
+                within("count", count as f32, 1.0, 16.0)?;
+                within("cents", cents, 0.0, 100.0)?;
+                within("width", width, 0.0, 1.0)
+            }
+            Op::Sub { level } => within("level", level, 0.0, 2.0),
+            Op::Fm {
+                ratio,
+                amount,
+                feedback,
+                decay,
+            } => {
+                within("ratio", ratio, 0.01, 32.0)?;
+                within("amount", amount, 0.0, 40.0)?;
+                within("feedback", feedback, 0.0, 6.0)?;
+                within("decay", decay, 0.0, 30.0)
+            }
+            Op::Ring { ratio, mix } => {
+                within("ratio", ratio, 0.01, 32.0)?;
+                within("mix", mix, 0.0, 1.0)
+            }
+            Op::Pitch { from, to, time } => {
+                within("from", from, -60.0, 60.0)?;
+                within("to", to, -60.0, 60.0)?;
+                within("time", time, 0.0, 60.0)
+            }
+            Op::Shape {
+                attack,
+                decay,
+                sustain,
+                release,
+            } => {
+                within("attack", attack, 0.0, 30.0)?;
+                within("decay", decay, 0.0, 30.0)?;
+                within("sustain", sustain, 0.0, 1.0)?;
+                within("release", release, 0.0, 30.0)
+            }
+            Op::Bursts { count, gap } => {
+                within("count", count as f32, 1.0, 16.0)?;
+                within("gap", gap, 0.0, 0.5)
+            }
+            Op::Drive { amount } => within("amount", amount, 0.0, 4.0),
+            Op::Filter {
+                from,
+                to,
+                time,
+                resonance,
+                ..
+            } => {
+                within("from", from, 20.0, 20_000.0)?;
+                within("to", to, 20.0, 20_000.0)?;
+                within("time", time, 0.0, 60.0)?;
+                within("resonance", resonance, 0.0, 1.0)
+            }
+            Op::LowCut { hz } => within("hz", hz, 0.0, 16_000.0),
+            Op::Chop {
+                ref pattern,
+                depth,
+                soft,
+            } => {
+                if pattern.len() > 128 || !pattern.chars().all(|c| "x. ".contains(c)) {
+                    return Err("pattern is up to 64 steps of 'x' (on) and '.' (off)".into());
+                }
+                within("depth", depth, 0.0, 1.0)?;
+                within("soft", soft, 0.0, 100.0)
+            }
+            Op::Pump { depth } => within("depth", depth, 0.0, 1.0),
+            Op::Echo {
+                beats,
+                feedback,
+                mix,
+            } => {
+                within("beats", beats, 0.0625, 8.0)?;
+                within("feedback", feedback, 0.0, 0.9)?;
+                within("mix", mix, 0.0, 1.0)
+            }
+            Op::Room { size, mix } => {
+                within("size", size, 0.0, 1.0)?;
+                within("mix", mix, 0.0, 1.0)
+            }
+            Op::Speed { semitones } => within("semitones", semitones, -36.0, 36.0),
+            Op::Slice { start, end } => {
+                within("start", start, 0.0, 1.0)?;
+                within("end", end, start, 1.0)
+            }
+        }
+    }
+}
+
 fn one() -> f32 {
     1.0
 }
@@ -224,7 +330,7 @@ impl Project {
         Ok(chain)
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), String> {
         if self.version != 1 {
             return Err(format!("unsupported project version {}", self.version));
         }
@@ -234,6 +340,12 @@ impl Project {
         for s in &self.sounds {
             self.lineage(&s.name)?;
             note_number(&s.note)?;
+            if !(s.beats > 0.0 && s.beats <= 64.0) {
+                return Err(format!("'{}' must last between 0 and 64 beats", s.name));
+            }
+            for op in s.steps.iter().flat_map(|step| &step.ops) {
+                op.check().map_err(|e| format!("'{}': {e}", s.name))?;
+            }
         }
         for t in &self.tracks {
             self.sound(&t.sound)?;

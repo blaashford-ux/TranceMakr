@@ -229,7 +229,7 @@ Claude handles the open-ended part: metaphors, references to other tracks, confl
 | Engine | Rust | Predictable real-time performance, memory safety, runs and tests without a sound card | C++/JUCE: more mature audio ecosystem, but commercial or AGPL licensing and slower to change safely. Web Audio: too little control over quality |
 | Sound code | Our own, with libraries for FFT and loudness (`rustfft`, `ebur128`) | The sound *is* the product | FunDSP: useful for prototypes. Wrapping Surge XT: excellent but GPL, and harder to give plain-language control. It is the fallback (section 9) |
 | App shell | Tauri 2 | Small installer; the engine lives in the same process | Electron: heavier, with the engine in a separate process |
-| Sound output | `cpal` | Windows, macOS and Linux | |
+| Sound output | `cpal` | Windows sound system | |
 | MCP | `rmcp`, the official Rust SDK | Actively maintained | |
 | Connecting Claude | `.mcpb` bundle | Double-click to install in Claude Desktop, no config files | Editing JSON by hand: poor for this user |
 
@@ -314,7 +314,7 @@ At each milestone you get audio to judge, some of it blind beside commercial tra
 
 The plan uses the default unless you say otherwise.
 
-1. **Which computer first?** Default: Windows and macOS are both built from the start, tested hands-on on whichever you use.
+1. **Which computer?** Decided: Windows only.
 2. **Where do you talk?** Default: in Claude Desktop, using your existing Claude account.
 3. **Which tempo to start at?** Default: 138 BPM, uplifting trance. Any tempo can be set.
 4. **What should it stand beside?** The two videos you described, or a few favourite tracks, would calibrate the design better than any description. Nothing is copied or sampled from them.

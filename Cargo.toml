@@ -1,5 +1,7 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "apps/*"]
+# The window needs Windows; `cargo test` elsewhere skips it.
+default-members = ["crates/*", "apps/bridge"]
 resolver = "2"
 
 [workspace.package]
@@ -15,6 +17,17 @@ serde_json = "1"
 hound = "3.5"
 ebur128 = "0.1"
 rustfft = "6"
+schemars = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "io-std", "io-util", "net", "sync", "time", "macros"] }
+rmcp = { version = "3.17", default-features = false, features = ["base64", "server", "transport-async-rw"] }
+png = "0.18"
+base64 = "0.22"
+rtrb = "0.4"
+getrandom = "0.3"
+dirs = "6"
+words = { path = "crates/words" }
+analysis = { path = "crates/analysis" }
+studio = { path = "crates/studio" }
 
 [profile.dev]
 opt-level = 2

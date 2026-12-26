@@ -1,0 +1,8 @@
+[package]
+name = "trancemakr-bridge"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+studio.workspace = true
+tokio.workspace = true

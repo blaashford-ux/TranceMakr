@@ -1,0 +1,111 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod sound_card;
+
+use base64::Engine;
+use std::sync::{Arc, Mutex};
+use studio::session::{Named, Play};
+use studio::{lock, Session, Shared};
+use tauri::{Manager, State};
+
+#[tauri::command]
+fn view(shared: State<Shared>, selected: String) -> serde_json::Value {
+    lock(&shared).view(&selected)
+}
+
+/// Run slow work away from the window so it stays responsive.
+async fn with<T: Send + 'static>(
+    shared: State<'_, Shared>,
+    work: impl FnOnce(&mut Session) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let shared = shared.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || work(&mut lock(&shared)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn play(
+    shared: State<'_, Shared>,
+    sound: Option<String>,
+    before: bool,
+) -> Result<String, String> {
+    with(shared, move |s| {
+        let request = Play {
+            sound,
+            before,
+            variation: None,
+        };
+        s.play(request).map(|r| r.text)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stop(shared: State<'_, Shared>) -> Result<String, String> {
+    with(shared, |s| s.stop().map(|r| r.text)).await
+}
+
+#[tauri::command]
+async fn undo(shared: State<'_, Shared>) -> Result<String, String> {
+    with(shared, |s| s.undo().map(|r| r.text)).await
+}
+
+#[tauri::command]
+async fn redo(shared: State<'_, Shared>) -> Result<String, String> {
+    with(shared, |s| s.redo().map(|r| r.text)).await
+}
+
+#[tauri::command]
+async fn export(shared: State<'_, Shared>, sound: String) -> Result<String, String> {
+    with(shared, move |s| {
+        s.export(studio::session::Export { sound: Some(sound) })
+            .map(|r| r.text)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn picture(shared: State<'_, Shared>, sound: String) -> Result<String, String> {
+    with(shared, move |s| {
+        let Named { sound } = Named { sound };
+        let png = s.picture(&sound)?;
+        Ok(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        ))
+    })
+    .await
+}
+
+fn main() {
+    let result = tauri::Builder::default()
+        // A second launch just brings the first window forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .setup(|app| {
+            let dir = studio::projects_dir().ok_or("cannot find your Documents folder")?;
+            let session = Session::open(dir, sound_card::open())?;
+            let shared: Shared = Arc::new(Mutex::new(session));
+            app.manage(shared.clone());
+            let link = studio::link_file().ok_or("cannot find your home folder")?;
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = studio::link::serve(shared, &link).await {
+                    eprintln!("connector link failed: {e}");
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            view, play, stop, undo, redo, export, picture
+        ])
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        eprintln!("TranceMakr could not start: {e}");
+        std::process::exit(1);
+    }
+}

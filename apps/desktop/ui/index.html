@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>TranceMakr</title>
+<style>
+:root{--bg:#10191d;--panel:#18242a;--line:#2b3b42;--text:#edf2ef;--dim:#a3b4b5;--sun:#ffb454}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}button:hover:enabled{border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+header,footer{display:flex;align-items:center;gap:12px;padding:12px 20px;flex-wrap:wrap}header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line);min-height:62px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 10px}.dim{color:var(--dim)}.sp{flex:1}.main{background:var(--sun);color:#20170a;border:0;font-weight:600}
+main{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr 250px;gap:14px;padding:14px 20px}section{background:var(--panel);border-radius:10px;padding:14px;overflow:auto;min-width:0}
+#sounds button{display:block;width:100%;text-align:left;border:0}#sounds button[aria-pressed=true]{background:#2a3d45;font-weight:600}
+img{width:100%;border-radius:8px;display:block}ol{padding-left:20px;margin:0}li{margin-bottom:10px}
+</style></head><body>
+<header><div><h1 id="name">TranceMakr</h1><span class="dim">Talk to Claude to make and change sounds.</span></div><span class="sp"></span>
+<button id="loop">Play loop</button><button id="stop">Stop</button></header>
+<main><section><h2>My sounds</h2><div id="sounds"></div></section>
+<section><h2 id="title"></h2><p class="dim" id="parent"></p><img id="picture" alt="Waveform and frequencies of the selected sound">
+<p><button class="main" id="play">Play sound</button> <button id="before">Play before last change</button> <button id="export">Save as WAV</button></p></section>
+<section><h2>Steps</h2><ol id="steps"></ol></section></main>
+<footer><span id="last" class="dim"></span><span class="sp"></span><span id="note" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button></footer>
+<script>
+const $=i=>document.getElementById(i), invoke=window.__TAURI__.core.invoke;
+let selected="", seen=-1, shown="";
+const say=t=>$("note").textContent=t;
+const run=async(cmd,args)=>{try{const r=await invoke(cmd,args);say(r)}catch(e){say(e)}refresh()};
+async function refresh(){
+  let v=await invoke("view",{selected});
+  // Follow along when Claude changes something.
+  if(v.revision!==seen&&seen!==-1&&v.last&&v.last.sound)v=await invoke("view",{selected:v.last.sound});
+  const changed=v.revision!==seen||v.selected!==shown; seen=v.revision; selected=v.selected||"";
+  $("stop").disabled=!v.playing; if(!changed)return; shown=v.selected;
+  $("name").textContent=v.project; $("title").textContent=selected; $("parent").textContent=v.from?"Made from "+v.from:"";
+  $("loop").disabled=!v.has_loop; $("undo").disabled=!v.can_undo; $("redo").disabled=!v.can_redo; $("before").disabled=!v.last;
+  $("last").textContent=v.last?"Last change: "+v.last.label:"";
+  $("sounds").replaceChildren(...v.sounds.map(s=>{const b=document.createElement("button");b.textContent=s.name;b.style.paddingLeft=10+s.depth*14+"px";b.setAttribute("aria-pressed",s.name===selected);b.onclick=()=>{selected=s.name;refresh()};return b}));
+  $("steps").replaceChildren(...v.steps.map(s=>{const li=document.createElement("li");li.textContent=s.said;return li}));
+  try{$("picture").src=await invoke("picture",{sound:selected})}catch(e){say(e)}
+}
+$("play").onclick=()=>run("play",{sound:selected,before:false});
+$("before").onclick=()=>run("play",{sound:selected,before:true});
+$("loop").onclick=()=>run("play",{sound:null,before:false});
+for(const c of["stop","undo","redo"])$(c).onclick=()=>run(c);
+$("export").onclick=()=>run("export",{sound:selected});
+(async function poll(){try{await refresh()}catch(e){say(e)}setTimeout(poll,600)})();
+</script></body></html>

@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 built, awaiting a listening verdict.
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestone 2 built, awaiting trial. **Windows only.**
 
 ## Approach
 
@@ -36,7 +36,7 @@ tests/        reference renders and scripted conversations
 
 ## Milestone 1: one wave, many sounds
 
-1. Workspace, linting and CI on Windows, macOS and Linux.
+1. Workspace, linting and CI on Windows.
 2. Band-limited sine and basic waves, envelopes (including pitch), filters, distortion, FM with feedback, ring modulation.
 3. Trance gate, kick-triggered pump, delay, reverb, basic limiter.
 4. Sound chains, parent and child sounds, capture, pitch, reverse and slice.
@@ -95,7 +95,7 @@ Wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and s
 
 ## Milestone 7: release
 
-Signed Windows and macOS installers (the signing accounts are yours and cost money), updates, licence notices, plain-language guide, trial on clean machines.
+A signed Windows installer (the signing account is yours and costs money), updates, licence notices, plain-language guide, trial on clean machines.
 
 ## Working rules
 
@@ -106,5 +106,5 @@ Signed Windows and macOS installers (the signing accounts are yours and cost mon
 ## Needed from you
 
 - **Before milestone 1:** the two videos if you can find them, or a few favourite tracks.
-- **By milestone 2:** Claude Desktop, and whether your computer is Windows or macOS.
+- **For milestone 2:** Claude Desktop on your Windows PC.
 - **Before release:** a licence choice. The repository is currently public.

@@ -1,0 +1,9 @@
+[package]
+name = "words"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+project.workspace = true
+engine.workspace = true
+analysis.workspace = true

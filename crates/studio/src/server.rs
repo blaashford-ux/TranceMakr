@@ -1,0 +1,200 @@
+//! The tools Claude sees.
+
+use crate::session::*;
+use crate::{lock, Shared};
+use base64::Engine;
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+};
+use rmcp::service::{RequestContext, RoleServer};
+use rmcp::{ErrorData, ServerHandler};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+const GUIDE: &str = "TranceMakr is a sound workshop. The person has no technical knowledge: they describe the sound in their head and you make it, from simple waves upward.
+
+How to work:
+- Start with get_project. Edits need the current revision number.
+- Make one change at a time, then ask what they think. Every edit plays itself.
+- Prefer shape_sound with words from list_words. Use set_controls when no word fits.
+- Pass their own words as `said`; it becomes the sound's history.
+- To make a related sound, create_sound with `from`. A child follows later changes to its parent except where it overrides them.
+- When a request is vague or could mean two things, use make_variations and let them pick.
+- You cannot hear. Use the measurements and analyze's picture to check, and never claim something sounds good.
+- Talk about what it sounds like, not about controls, unless they ask.
+- Building new tracks and patterns is not available yet; only the demo project has a loop.";
+
+fn schema<T: JsonSchema>() -> Value {
+    serde_json::to_value(schemars::schema_for!(T)).unwrap_or_else(|_| json!({"type": "object"}))
+}
+
+fn nothing() -> Value {
+    json!({"type": "object", "properties": {}})
+}
+
+fn tools() -> Vec<Tool> {
+    let list: Vec<(&str, &str, Value)> = vec![
+        (
+            "get_project",
+            "Sounds, family tree, revision and recent changes.",
+            nothing(),
+        ),
+        (
+            "get_sound",
+            "Every step and setting of one sound.",
+            schema::<Named>(),
+        ),
+        (
+            "list_words",
+            "The plain words shape_sound understands.",
+            nothing(),
+        ),
+        (
+            "create_sound",
+            "Make a new sound, from a bare sine or from another sound, and play it.",
+            schema::<CreateSound>(),
+        ),
+        (
+            "shape_sound",
+            "Change a sound using plain words, and play it.",
+            schema::<ShapeSound>(),
+        ),
+        (
+            "set_controls",
+            "Change exact controls of a sound, and play it.",
+            schema::<SetControls>(),
+        ),
+        (
+            "remove_step",
+            "Take one step out of a sound's history.",
+            schema::<RemoveStep>(),
+        ),
+        (
+            "delete_sound",
+            "Delete a sound (undo restores it).",
+            schema::<DeleteSound>(),
+        ),
+        (
+            "analyze",
+            "Measurements and a picture of one note of a sound.",
+            schema::<Named>(),
+        ),
+        (
+            "play",
+            "Play a sound, the loop, the version before the last change, or a variation.",
+            schema::<Play>(),
+        ),
+        ("stop", "Stop playing.", nothing()),
+        (
+            "make_variations",
+            "Offer two to four versions and play them, without changing anything yet.",
+            schema::<MakeVariations>(),
+        ),
+        (
+            "choose_variation",
+            "Keep one of the variations.",
+            schema::<ChooseVariation>(),
+        ),
+        ("undo", "Undo the last change.", nothing()),
+        ("redo", "Redo what was undone.", nothing()),
+        (
+            "list_history",
+            "Recent changes and the words that asked for them.",
+            nothing(),
+        ),
+        ("list_projects", "Saved projects.", nothing()),
+        (
+            "open_project",
+            "Open a project, or create it.",
+            schema::<OpenProject>(),
+        ),
+        (
+            "export",
+            "Write a sound or the loop to a WAV file in the projects folder.",
+            schema::<Export>(),
+        ),
+    ];
+    list.into_iter()
+        .map(|(name, description, schema)| {
+            let object = schema.as_object().cloned().unwrap_or_default();
+            Tool::new(name, description, Arc::new(object))
+        })
+        .collect()
+}
+
+fn args<T: DeserializeOwned>(v: Value) -> Result<T, String> {
+    serde_json::from_value(v).map_err(|e| format!("those arguments don't fit: {e}"))
+}
+
+fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
+    match name {
+        "get_project" => session.get_project(),
+        "get_sound" => session.get_sound(args(input)?),
+        "list_words" => session.list_words(),
+        "create_sound" => session.create_sound(args(input)?),
+        "shape_sound" => session.shape_sound(args(input)?),
+        "set_controls" => session.set_controls(args(input)?),
+        "remove_step" => session.remove_step(args(input)?),
+        "delete_sound" => session.delete_sound(args(input)?),
+        "analyze" => session.analyze(args(input)?),
+        "play" => session.play(args(input)?),
+        "stop" => session.stop(),
+        "make_variations" => session.make_variations(args(input)?),
+        "choose_variation" => session.choose_variation(args(input)?),
+        "undo" => session.undo(),
+        "redo" => session.redo(),
+        "list_history" => session.list_history(),
+        "list_projects" => session.list_projects(),
+        "open_project" => session.open_project(args(input)?),
+        "export" => session.export(args(input)?),
+        other => Err(format!("there is no tool called '{other}'")),
+    }
+}
+
+#[derive(Clone)]
+pub struct Server(pub Shared);
+
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_instructions(GUIDE)
+    }
+
+    async fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(tools()))
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let shared = self.0.clone();
+        let input = Value::Object(request.arguments.unwrap_or_default());
+        // Rendering takes a moment; keep the connection responsive.
+        let outcome =
+            tokio::task::spawn_blocking(move || dispatch(&mut lock(&shared), &request.name, input))
+                .await
+                .map_err(|_| ErrorData::internal_error("that request crashed", None))?;
+        Ok(match outcome {
+            Ok(reply) => {
+                let mut content = vec![ContentBlock::text(reply.text)];
+                if let Some(png) = reply.picture {
+                    let data = base64::engine::general_purpose::STANDARD.encode(png);
+                    content.push(ContentBlock::image(data, "image/png"));
+                }
+                CallToolResult::success(content)
+            }
+            // Errors go back as results so Claude can read and correct them.
+            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+        }
+        .into())
+    }
+}

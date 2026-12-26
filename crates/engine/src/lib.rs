@@ -10,6 +10,12 @@ use project::{note_number, Project, Track};
 use std::collections::HashMap;
 
 pub const SAMPLE_RATE: u32 = 48_000;
+
+/// The wave tables take a moment to build, so build them once.
+fn tables() -> &'static Tables {
+    static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
+    TABLES.get_or_init(Tables::default)
+}
 /// Highest sample value in anything written out (-1 dB).
 pub const CEILING: f32 = 0.891;
 
@@ -95,7 +101,7 @@ fn normalise(audio: &mut Stereo, to: f32) {
 pub fn audition(project: &Project, name: &str, steps: Option<usize>) -> Result<Stereo, String> {
     let sound = project.sound(name)?;
     let patch = Patch::of(project, name, steps)?;
-    let tables = Tables::default();
+    let tables = tables();
     let beat_s = 60.0 / project.bpm;
     // Twice over, so rhythms and echoes can be heard.
     let notes: Vec<Note> = (0..2)
@@ -113,9 +119,26 @@ pub fn audition(project: &Project, name: &str, steps: Option<usize>) -> Result<S
     let beat = 60.0 / project.bpm * SAMPLE_RATE as f32;
     let length = ((sound.beats.ceil() + 1.0) * 2.0) as usize;
     let kicks: Vec<usize> = (0..length).map(|i| (i as f32 * beat) as usize).collect();
-    let mut audio = play(&patch, &tables, &notes, project.bpm, &kicks);
+    let mut audio = play(&patch, tables, &notes, project.bpm, &kicks);
     normalise(&mut audio, 0.7);
     Ok(audio)
+}
+
+/// One note with all its effects and no level adjustment, for measuring.
+pub fn single(project: &Project, name: &str) -> Result<Stereo, String> {
+    let sound = project.sound(name)?;
+    let patch = Patch::of(project, name, None)?;
+    let beat = 60.0 / project.bpm * SAMPLE_RATE as f32;
+    let note = Note {
+        start: 0,
+        pitch: note_number(&sound.note)?,
+        seconds: sound.beats * 60.0 / project.bpm,
+        velocity: 1.0,
+    };
+    let kicks: Vec<usize> = (0..=sound.beats.ceil() as usize)
+        .map(|i| (i as f32 * beat) as usize)
+        .collect();
+    Ok(play(&patch, tables(), &[note], project.bpm, &kicks))
 }
 
 pub struct Mix {
@@ -126,7 +149,7 @@ pub struct Mix {
 
 /// The whole loop. `kick` names the track whose hits drive the pump.
 pub fn render(project: &Project, kick: &str) -> Result<Mix, String> {
-    let tables = Tables::default();
+    let tables = tables();
     let kicks: Vec<usize> = match project.tracks.iter().find(|t| t.sound == kick) {
         Some(t) => notes_of(t, project.bpm, project.bars)?
             .iter()
@@ -139,7 +162,7 @@ pub fn render(project: &Project, kick: &str) -> Result<Mix, String> {
     for track in &project.tracks {
         let patch = Patch::of(project, &track.sound, None)?;
         let notes = notes_of(track, project.bpm, project.bars)?;
-        let mut bus = play(&patch, &tables, &notes, project.bpm, &kicks);
+        let mut bus = play(&patch, tables, &notes, project.bpm, &kicks);
         normalise(&mut bus, db_to_gain(track.level_db));
         let gain = [1.0 - track.pan.max(0.0), 1.0 + track.pan.min(0.0)];
         bus.iter_mut()

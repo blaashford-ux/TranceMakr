@@ -3,15 +3,25 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --release -- -D warnings
       - run: cargo test --release
+      - run: cargo build --release -p trancemakr-desktop -p trancemakr-bridge
+      - name: Package for Claude Desktop
+        shell: bash
+        run: |
+          mkdir -p package/server dist
+          cp packaging/manifest.json package/
+          cp target/release/trancemakr.exe target/release/trancemakr-bridge.exe package/server/
+          npx --yes @anthropic-ai/mcpb@2 pack package dist/TranceMakr.mcpb
+      - name: Connector opens the app and gets an answer
+        run: python packaging/smoke.py package/server/trancemakr-bridge.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TranceMakr-for-Windows
+          path: dist/TranceMakr.mcpb
