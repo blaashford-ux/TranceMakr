@@ -9,6 +9,9 @@ pub struct Project {
     pub version: u32,
     pub name: String,
     pub bpm: f32,
+    /// The key that pattern ideas are written in.
+    #[serde(default = "a_minor")]
+    pub key: String,
     /// Length when there are no sections.
     pub bars: u32,
     /// The arrangement, in order.
@@ -112,6 +115,12 @@ pub enum Op {
         from: Vowel,
         to: Vowel,
         time: f32,
+        mix: f32,
+    },
+    /// Gives this sound the changing shape of another, `with`: a vocoder.
+    /// An empty name or mix 0 turns it off.
+    Vocode {
+        with: String,
         mix: f32,
     },
     /// A glittering tail an octave up.
@@ -558,6 +567,12 @@ impl Op {
                 within("time", time, 0.0, 60.0)?;
                 within("mix", mix, 0.0, 1.0)
             }
+            Op::Vocode { ref with, mix } => {
+                if with.len() > 40 {
+                    return Err("that is not a sound's name".into());
+                }
+                within("mix", mix, 0.0, 1.0)
+            }
             Op::Shimmer { size, mix } => {
                 within("size", size, 0.0, 1.0)?;
                 within("mix", mix, 0.0, 1.0)
@@ -576,6 +591,9 @@ impl Op {
     }
 }
 
+fn a_minor() -> String {
+    "A minor".into()
+}
 fn one() -> f32 {
     1.0
 }

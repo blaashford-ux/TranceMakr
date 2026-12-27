@@ -5,6 +5,8 @@ const noteNumber=n=>{const m=/^([A-G]#?)(\d)$/.exec(n);return m?NOTE_NAMES.index
 const noteName=m=>NOTE_NAMES[m%12]+(Math.floor(m/12)-1);
 // What is being edited: a section, and optionally one sound within it.
 const pick={section:null,sound:null,part:0,low:null,length:1,every:null};
+const ideas={style:"uplifting",progression:1,key:null,count:{}};
+const KEYS=["A","A#","B","C","C#","D","D#","E","F","F#","G","G#"].flatMap(n=>[n+" minor",n+" major"]);
 
 const send_=(name,args={})=>tool(name,{...args,revision:v.revision});
 const button=(text,act,props={})=>{const b=el("button",{textContent:text,...props});b.onclick=act;return b};
@@ -96,7 +98,12 @@ function patternEditor(s){
       select([[1,"Note length: 1 step"],[2,"2 steps"],[4,"1 beat"],[8,"2 beats"],[16,"1 bar"],[32,"2 bars"]],pick.length,n=>pick.length=+n,"Note length"),
       button("Higher notes",()=>{pick.low=Math.min(96,pick.low+7);drawTrack()}),button("Lower notes",()=>{pick.low=Math.max(12,pick.low-7);drawTrack()}),
       button("Play section",()=>tool("play",{section:s.name})),
+      button("Play before last change",()=>tool("play",{section:s.name,before:true})),
       button("Remove from section",()=>send_("clear_pattern",{sound:pick.sound,section:s.name}),{disabled:!part})),
+    el("div",{className:"row"},el("span",{className:"dim",textContent:"Give me an idea"}),
+      ...["bass","chords","arpeggio","melody"].map(kind=>button(kind[0].toUpperCase()+kind.slice(1),()=>{const id=pick.sound+s.name+kind,idea=ideas.count[id]=(ideas.count[id]||0)+1;pick.low=null;pick.every=null;pick.part=0;send_("suggest_pattern",{sound:pick.sound,section:s.name,kind,idea,key:ideas.key||v.key,progression:ideas.progression,style:ideas.style})})),
+      select(KEYS.map(k=>[k,k]),ideas.key||v.key,k=>ideas.key=k,"Key"),
+      select([1,2,3,4].map(n=>[n,"Chords "+n]),ideas.progression,n=>ideas.progression=+n,"Chord sequence")),
     el("div",{className:"row"},el("span",{className:"dim",textContent:"Quick rhythms"}),fill("Every beat",[0,4,8,12]),fill("Off the beat",[2,6,10,14]),fill("Beats 2 and 4",[4,12]),fill("Every step",[...Array(16).keys()])),
     roll,
     l?el("div",{className:"row"},number(l.level_db,-60,12,level_db=>send_("set_mix",{sound:pick.sound,level_db}),"Volume (dB)"),number(l.pan||0,-1,1,pan=>send_("set_mix",{sound:pick.sound,pan}),"Left/right"),
@@ -116,7 +123,8 @@ function drawTrack(){
   root.replaceChildren(
     el("div",{className:"row"},button("Play track",()=>tool("play",{}),{className:"main",disabled:!v.lanes.length}),button("Stop",()=>tool("stop")),
       number(v.tempo,40,300,tempo=>send_("set_arrangement",{sections:specs(),tempo}),"Tempo"),
-      el("span",{className:"dim",textContent:`${bars} bars, ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`}),el("span",{className:"sp"}),add,button("Save track as WAV",()=>tool("export",{}),{disabled:!v.lanes.length})),
+      el("span",{className:"dim",textContent:`${bars} bars, ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`}),el("span",{className:"sp"}),
+      select([["","Lay out a style…"],["uplifting","Uplifting (138)"],["progressive","Progressive (128)"],["psy","Psy (142)"],["tech","Tech (136)"]],"",style=>{if(style){ideas.style=style;pick.section=null;pick.sound=null;send_("lay_out",{style})}},"Lay out a style"),add,button("Save track",()=>tool("export",{}),{disabled:!v.lanes.length})),
     el("div",{className:"timeline"},timeline()),editor);
   editor.scrollTop=scroll;
 }

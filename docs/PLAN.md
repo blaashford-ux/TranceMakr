@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 5 and the sound tools of 6 built, awaiting trial. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 6 built, awaiting trial; parts of 7 done. **Windows only.**
 
 ## Approach
 
@@ -95,11 +95,13 @@ tests/        reference renders and scripted conversations
 
 Wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and shimmer; more words; defaults that learn your taste; optional melody and structure suggestions; other trance styles; MIDI export.
 
-*Built so far: morphing (wavetable), hard sync, plucked string, string section, vowels, stutter, tape stop, shimmer, and words for each. Still to do: vocoder, defaults that learn your taste, melody and structure suggestions, other trance styles, MIDI export.*
+*Built. The vocoder shapes one of your sounds with another (there is no recorded voice). "Learning your taste" is notes Claude keeps plus a count of the words you use; it does not change what a word does.*
 
 ## Milestone 7: release
 
 A signed Windows installer (the signing account is yours and costs money), updates, licence notices, plain-language guide, trial on clean machines.
+
+*Done: licence notices, in-app guide, and CI installs and drives the app on a clean machine. Not done: code signing (needs a certificate or signing service you pay for), automatic updates (needs a signing key stored in the repository settings), a licence for TranceMakr itself (your choice), and your trial on your own machines.*
 
 ## Working rules
 

@@ -45,7 +45,7 @@ try:
     reply(1)
     send({"method": "notifications/initialized"})
     send({"id": 2, "method": "tools/list"})
-    assert len(reply(2)["tools"]) >= 29
+    assert len(reply(2)["tools"]) >= 32
     time.sleep(3)
     assert not running(), "connecting opened the app"
     send({"id": 3, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}})

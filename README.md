@@ -48,6 +48,14 @@ in `Documents\TranceMakr\references`.
 
 Songs and exported sounds are saved in `Documents\TranceMakr`.
 
+## Ideas and styles
+
+On the **Track** screen you can lay out a whole song in a style (uplifting, progressive,
+psy or tech) and ask for bass, chord, arpeggio or melody ideas in a key. In the Sound Lab,
+**Vocoder** under Colour makes one sound take on the movement of another. Claude can
+remember what you like ("remember I like dry basses"). The **Help** button explains the
+rest.
+
 ## Where it is
 
 Milestones 2 to 5: make sounds, arrange them into a track, mix it and save the finished
@@ -60,4 +68,5 @@ render projects/one-wave.json renders` renders the demo to WAV files. The Window
 package is built by CI.
 
 MP3 files are made with [LAME](https://lame.sourceforge.io/) (LGPL), built from source
-by the `mp3lame-encoder` crate.
+by the `mp3lame-encoder` crate. The installer includes `THIRD-PARTY.txt`, listing every
+library and its licence.

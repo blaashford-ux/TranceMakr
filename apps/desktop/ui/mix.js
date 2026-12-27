@@ -1,6 +1,6 @@
 "use strict";
 // The Mix screen: balance, check, finish. Uses helpers from index.html and track.js.
-const exporting={style:"club",formats:{wav:true,mp3:true,flac:false},parts:false,reference:"",report:null};
+const exporting={style:"club",formats:{wav:true,mp3:true,flac:false,midi:false},parts:false,reference:"",report:null};
 
 function fader(label,value,min,max,step,change,unit=""){
   const out=el("span",{className:"dim",textContent:value+unit});
@@ -42,7 +42,7 @@ function drawMix(){
       el("ul",{},...(exporting.report?.notes||[]).map(n=>el("li",{textContent:n}))),
       el("b",{textContent:"Finish and save"}),
       el("div",{className:"row"},style,button("Hear it finished",()=>tool("play",{finished:exporting.style}),{disabled:empty}),button("Stop",()=>tool("stop"))),
-      el("div",{className:"row"},...["wav","mp3","flac"].map(k=>tick(k.toUpperCase(),exporting.formats[k],on=>exporting.formats[k]=on)),tick("Each sound separately",exporting.parts,on=>exporting.parts=on),button("Save",save,{disabled:empty}))),
+      el("div",{className:"row"},...["wav","mp3","flac","midi"].map(k=>tick(k.toUpperCase(),exporting.formats[k],on=>exporting.formats[k]=on)),tick("Each sound separately",exporting.parts,on=>exporting.parts=on),button("Save",save,{disabled:empty}))),
     el("div",{className:"panel"},el("b",{textContent:"Whole mix"}),
       el("div",{className:"faders"},f("Drums","drums_db"),f("Bass","bass_db"),f("Music","music_db"),f("Effects","effects_db")),
       el("div",{className:"faders"},f("Low","low_db"),f("Middle","mid_db"),f("High","high_db"),f("Glue","glue",0,1,.05,""))),

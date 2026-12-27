@@ -1,6 +1,8 @@
 //! The open project and everything that can be done to it.
 
 pub mod finish;
+pub mod ideas;
+mod midi;
 pub mod track;
 
 use crate::player::Output;
@@ -253,6 +255,7 @@ fn blank(name: &str) -> Project {
         version: 1,
         name: name.into(),
         bpm: 138.0,
+        key: "A minor".into(),
         bars: 8,
         sections: vec![Section {
             name: "Loop".into(),
@@ -528,6 +531,8 @@ impl Session {
             "tempo": self.project.bpm,
             "sounds": sounds,
             "has_loop": !self.project.tracks.is_empty(),
+            "key": self.project.key,
+            "their_taste": self.taste_summary(),
             "recent_changes_newest_first": recent,
         })
         .to_string()
@@ -644,7 +649,10 @@ impl Session {
         if a.words.is_empty() {
             return Err("give at least one word from list_words".into());
         }
-        self.change(&a.sound, a.said, a.words, Vec::new(), None, None)
+        let words: Vec<String> = a.words.iter().map(|w| w.word.clone()).collect();
+        let reply = self.change(&a.sound, a.said, a.words, Vec::new(), None, None)?;
+        self.count_words(words.iter().map(String::as_str));
+        Ok(reply)
     }
 
     pub fn set_controls(&mut self, a: SetControls) -> Outcome {
@@ -747,6 +755,19 @@ impl Session {
     pub fn delete_sound(&mut self, a: DeleteSound) -> Outcome {
         self.check_revision(a.revision)?;
         self.find(&a.sound)?;
+        let shapes =
+            |o: &Op| matches!(o, Op::Vocode { with, mix } if with == &a.sound && *mix > 0.0);
+        if let Some(user) = self
+            .project
+            .sounds
+            .iter()
+            .find(|s| s.name != a.sound && s.steps.iter().any(|t| t.ops.iter().any(shapes)))
+        {
+            return Err(format!(
+                "'{}' is shaped by '{}'; turn that off first",
+                user.name, a.sound
+            ));
+        }
         let children: Vec<&str> = self
             .project
             .sounds
@@ -989,6 +1010,7 @@ impl Session {
             "sections": sections,
             "lanes": self.project.tracks,
             "master": self.project.master,
+            "key": self.project.key,
             "references": self.references(),
             "sounds": sounds,
             "selected": selected.map(|s| &s.name),

@@ -36,6 +36,8 @@ pub enum Format {
     Wav,
     Flac,
     Mp3,
+    /// The notes only, for other music software.
+    Midi,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -357,10 +359,20 @@ impl Session {
         let mut saved = Vec::new();
         let failed = |e: String| format!("could not write the file: {e}");
         for format in formats {
+            if format == Format::Midi {
+                if a.sound.is_none() {
+                    let path = folder.join(format!("{} - notes.mid", self.project.name));
+                    fs::write(&path, super::midi::encode(&self.project))
+                        .map_err(|e| failed(e.to_string()))?;
+                    saved.push(path.display().to_string());
+                }
+                continue;
+            }
             let (ext, write): (_, Writer) = match format {
                 Format::Wav => ("wav", wav),
                 Format::Flac => ("flac", flac),
                 Format::Mp3 => ("mp3", mp3),
+                Format::Midi => continue,
             };
             let path = folder.join(format!("{stem}.{ext}"));
             write(&path, &mix.audio).map_err(failed)?;

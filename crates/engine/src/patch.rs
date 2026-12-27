@@ -27,6 +27,10 @@ pub struct Patch {
     pub string: Option<(f32, f32, f32)>,
     pub vowel: Option<(Vowel, Vowel, f32, f32)>,
     pub shimmer: Option<(f32, f32)>,
+    /// The vocoder's other sound, and how much of the effect.
+    pub vocode: Option<(String, f32)>,
+    /// That sound's settings and note, filled in by `of`.
+    pub modulator: Option<Box<(Patch, f32)>>,
     /// Edits to the frozen audio, applied in order.
     pub frozen: Vec<Op>,
 }
@@ -57,6 +61,8 @@ impl Default for Patch {
             string: None,
             vowel: None,
             shimmer: None,
+            vocode: None,
+            modulator: None,
             frozen: Vec::new(),
         }
     }
@@ -155,6 +161,9 @@ impl Patch {
                 time,
                 mix,
             } => self.vowel = (mix > 0.0).then_some((from, to, time, mix)),
+            Op::Vocode { ref with, mix } => {
+                self.vocode = (mix > 0.0 && !with.is_empty()).then(|| (with.clone(), mix));
+            }
             Op::Shimmer { size, mix } => self.shimmer = (mix > 0.0).then_some((size, mix)),
             Op::Stutter { count, .. } => {
                 self.frozen.retain(|o| !matches!(o, Op::Stutter { .. }));
@@ -185,6 +194,17 @@ impl Patch {
 
     /// The patch for `name`, stopping after `steps` of its own steps if given.
     pub fn of(project: &Project, name: &str, steps: Option<usize>) -> Result<Self, String> {
+        let mut patch = Self::alone(project, name, steps)?;
+        if let Some((with, _)) = &patch.vocode {
+            // The other sound is taken as it is, without a vocoder of its own.
+            let other = Self::alone(project, with, None)?;
+            let note = project::note_number(&project.sound(with)?.note)?;
+            patch.modulator = Some(Box::new((other, note)));
+        }
+        Ok(patch)
+    }
+
+    fn alone(project: &Project, name: &str, steps: Option<usize>) -> Result<Self, String> {
         let chain = project.lineage(name)?;
         let mut patch = Self::default();
         for (i, sound) in chain.iter().enumerate() {
@@ -212,6 +232,7 @@ impl Patch {
             Block::Chop => (self.chop, self.pump) = (None, 0.0),
             Block::Colour => {
                 (self.drive, self.filter, self.low_cut, self.vowel) = (0.0, None, 0.0, None);
+                (self.vocode, self.modulator) = (None, None);
             }
             Block::Space => (self.echo, self.room, self.shimmer) = (None, None, None),
             Block::Captured => self.frozen.clear(),
@@ -258,6 +279,7 @@ impl Patch {
         let string = self.string.unwrap_or((0.0, 1.5, 0.6));
         let vowel = self.vowel.unwrap_or((Vowel::A, Vowel::O, 0.5, 0.0));
         let shimmer = self.shimmer.unwrap_or((0.7, 0.0));
+        let vocode = self.vocode.clone().unwrap_or_default();
         let stutter = self.frozen.iter().find_map(|o| match o {
             Op::Stutter { size, count, rush } => Some((*size, *count, *rush)),
             _ => None,
@@ -348,6 +370,10 @@ impl Patch {
                 to: vowel.1,
                 time: vowel.2,
                 mix: vowel.3,
+            },
+            Op::Vocode {
+                with: vocode.0,
+                mix: vocode.1,
             },
             Op::Shimmer {
                 size: shimmer.0,

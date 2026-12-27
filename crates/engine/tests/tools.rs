@@ -9,6 +9,7 @@ fn sound(note: &str, ops: &[Op]) -> Vec<[f32; 2]> {
         version: 1,
         name: "t".into(),
         bpm: 138.0,
+        key: "A minor".into(),
         bars: 4,
         sections: vec![],
         master: Default::default(),

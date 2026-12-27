@@ -1,6 +1,7 @@
 //! The tools Claude sees.
 
 use crate::session::finish::CheckMix;
+use crate::session::ideas::{LayOut, Remember, SuggestPattern};
 use crate::session::track::*;
 use crate::session::*;
 use crate::{lock, Shared};
@@ -35,6 +36,9 @@ Building a track:
 - automate gives movement: open a lowpass through a build. add_transition places risers, rolls and booms.
 - Ask for their ideas first. Offer a melody or bassline only if they want one, or as variations.
 - When the arrangement is there, check_mix and act on what it finds with set_mix and set_master, a little at a time. Then export (club is loudest; streaming for Spotify and the like).
+- get_project reports their_taste. Lean towards it, and use remember when they tell you something lasting about what they like.
+- suggest_pattern gives starting points; offer them, do not impose them. lay_out gives a whole song shape in a style.
+- To make one sound take on the movement of another (a vocoder), set_controls with op vocode: with that sound's name, mix 0-1. It works best with a bright, rich sound shaped by a talking or rhythmic one.
 - Sounds whose names contain \"kick\" make the others duck, if their pump is on.";
 
 fn schema<T: JsonSchema>() -> Value {
@@ -102,6 +106,9 @@ pub fn tools() -> Vec<Tool> {
         ("check_mix", "Listen over the whole track and say what is off, optionally against a reference track.", schema::<CheckMix>()),
         ("automate", "Change volume or brightness steadily through a section.", schema::<SetRamp>()),
         ("add_transition", "Add a riser, fall, impact, roll or reverse cymbal around a section.", schema::<AddTransition>()),
+        ("lay_out", "Set up the sections and tempo of a style: uplifting, progressive, psy or tech.", schema::<LayOut>()),
+        ("suggest_pattern", "Write a bassline, chords, arpeggio or melody idea into a section.", schema::<SuggestPattern>()),
+        ("remember", "Note something about their taste, to use in every project.", schema::<Remember>()),
         (
             "analyze",
             "Measurements and a picture of one note of a sound.",
@@ -175,6 +182,9 @@ pub fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
         "check_mix" => session.check_mix(args(input)?),
         "automate" => session.automate(args(input)?),
         "add_transition" => session.add_transition(args(input)?),
+        "lay_out" => session.lay_out(args(input)?),
+        "suggest_pattern" => session.suggest_pattern(args(input)?),
+        "remember" => session.remember(args(input)?),
         "analyze" => session.analyze(args(input)?),
         "play" => session.play(args(input)?),
         "stop" => session.stop(),

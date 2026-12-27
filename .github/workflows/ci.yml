@@ -19,6 +19,8 @@ jobs:
           cp packaging/manifest.json package/
           cp target/release/trancemakr-bridge.exe package/server/
           npx --yes @anthropic-ai/mcpb@2 pack package dist/TranceMakr.mcpb
+      - name: Gather licence notices
+        run: python packaging/licences.py dist/THIRD-PARTY.txt
       - name: Build the installer
         working-directory: apps/desktop
         shell: bash
@@ -32,6 +34,7 @@ jobs:
           dir="$LOCALAPPDATA/TranceMakr"
           ls "$dir"
           test -f "$dir/TranceMakr.mcpb"
+          test -f "$dir/THIRD-PARTY.txt"
           python packaging/smoke.py "$dir/trancemakr.exe" package/server/trancemakr-bridge.exe
       - uses: actions/upload-artifact@v4
         with:

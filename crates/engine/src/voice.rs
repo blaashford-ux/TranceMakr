@@ -107,6 +107,40 @@ fn vowel(audio: &mut [f32], from: Vowel, to: Vowel, time: f32, mix: f32, sr: f32
     }
 }
 
+/// Impose the loudness of each band of `shape` on the same band of `audio`.
+fn vocode(audio: &mut Stereo, shape: &[[f32; 2]], mix: f32, sr: f32) {
+    const BANDS: usize = 16;
+    let attack = (-1.0 / (0.003 * sr)).exp();
+    let release = (-1.0 / (0.02 * sr)).exp();
+    let hz = |k: usize| 140.0 * (7500.0f32 / 140.0).powf(k as f32 / (BANDS - 1) as f32);
+    let rms = |a: &[[f32; 2]]| {
+        (a.iter().map(|s| s[0] * s[0] + s[1] * s[1]).sum::<f32>() / a.len().max(1) as f32).sqrt()
+    };
+    let mut wet = vec![[0.0f32; 2]; audio.len()];
+    for k in 0..BANDS {
+        let mut listen = Svf::default();
+        listen.set(hz(k), 0.93, sr);
+        let mut carry = [listen; 2];
+        let mut level = 0.0f32;
+        for (i, (w, s)) in wet.iter_mut().zip(audio.iter()).enumerate() {
+            let m = shape.get(i).map_or(0.0, |s| 0.5 * (s[0] + s[1]));
+            let heard = listen.process(Kind::Band, m).abs();
+            let coeff = if heard > level { attack } else { release };
+            level = heard + (level - heard) * coeff;
+            for c in 0..2 {
+                w[c] += carry[c].process(Kind::Band, s[c]) * level;
+            }
+        }
+    }
+    // Come out about as loud as went in.
+    let gain = (rms(audio) / rms(&wet).max(1e-6)).min(40.0);
+    for (s, w) in audio.iter_mut().zip(wet) {
+        for c in 0..2 {
+            s[c] = s[c] * (1.0 - mix) + w[c] * gain * mix;
+        }
+    }
+}
+
 /// The first `size` samples again and again, then the sound carries on.
 fn stutter(audio: &[[f32; 2]], size: f32, count: u32, rush: f32) -> Stereo {
     let mut out = Stereo::new();
@@ -314,6 +348,12 @@ pub fn render(
             [left[i] * g, right[i] * g]
         })
         .collect();
+
+    if let (Some((_, mix)), Some(other)) = (&patch.vocode, &patch.modulator) {
+        let (other, other_note) = (&other.0, other.1);
+        let shape = render(other, tables, other_note, held, 1.0, rate);
+        vocode(&mut out, &shape, *mix, sr);
+    }
 
     for op in &patch.frozen {
         match *op {

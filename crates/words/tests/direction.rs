@@ -10,6 +10,7 @@ fn project(base: &[Op]) -> Project {
         version: 1,
         name: "t".into(),
         bpm: 138.0,
+        key: "A minor".into(),
         bars: 4,
         sections: vec![],
         master: Default::default(),

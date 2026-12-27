@@ -5,6 +5,7 @@
 *{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
 button,select,input[type=text]{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 11px}button{cursor:pointer}button:hover:enabled{border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
 [aria-pressed=true]#tab-lab,[aria-pressed=true]#tab-track,[aria-pressed=true]#tab-mix{border-color:var(--sun)}
+dialog{max-width:640px;max-height:85vh;overflow:auto;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:12px}dialog::backdrop{background:#000a}
 #mix{flex:1;min-height:0;overflow:auto;padding:8px 16px;display:flex;flex-direction:column;gap:8px}
 .panel{background:var(--panel);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:6px}.panel ul{margin:0;padding-left:20px}
 .faders{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 18px}
@@ -33,7 +34,7 @@ button[aria-pressed=true].cell,button[aria-pressed=true].head{border-color:var(-
 .editor{flex:1;min-height:0;overflow:auto;background:var(--panel);border-radius:10px;padding:6px 12px;margin-top:8px}
 .roll{display:grid;grid-auto-rows:17px;gap:1px}.roll button{padding:0;border:0;border-radius:2px;background:#22323a;min-width:0}.roll button.black{background:#1b282e}.roll button.beat{border-left:2px solid var(--bg)}.roll button[aria-pressed=true]{background:#b9803a}.roll button.start[aria-pressed=true]{background:var(--sun);border-left:3px solid #fff}.roll span{font-size:11px;line-height:17px}
 </style></head><body>
-<header><h1>TranceMakr</h1><button id="tab-lab" aria-pressed="true">Sound Lab</button><button id="tab-track" aria-pressed="false">Track</button><button id="tab-mix" aria-pressed="false">Mix</button><select id="project" aria-label="Project"></select><input type="text" id="pname" placeholder="New project name" maxlength="40" size="18"><button id="pnew">Create</button><span class="sp"></span>
+<header><h1>TranceMakr</h1><button id="tab-lab" aria-pressed="true">Sound Lab</button><button id="tab-track" aria-pressed="false">Track</button><button id="tab-mix" aria-pressed="false">Mix</button><select id="project" aria-label="Project"></select><input type="text" id="pname" placeholder="New project name" maxlength="40" size="18"><button id="pnew">Create</button><span class="sp"></span><button id="helpb">Help</button>
 <button id="connect">Connect to Claude</button><button id="loop">Play track</button><button id="stop">Stop</button></header>
 <main>
 <section><h2>My sounds</h2><div id="sounds"></div>
@@ -49,6 +50,19 @@ button[aria-pressed=true].cell,button[aria-pressed=true].head{border-color:var(-
 </main>
 <div id="track" hidden></div>
 <div id="mix" hidden></div>
+<dialog id="help" aria-label="Help">
+<h2>Using TranceMakr</h2>
+<p>Everything here can be done by hand, or by asking Claude after pressing <b>Connect to Claude</b> once. Undo takes back any change.</p>
+<h3>1. Make your sounds (Sound Lab)</h3>
+<p>Start from a pure tone, or copy a sound you like. Ask for what you hear in your head ("a deep thump", "something metallic", "like it's talking"), or open a block and move its sliders: <b>Start</b> is the raw tone, <b>Shape</b> how a note begins and ends, <b>Chop</b> cuts a rhythm into it, <b>Colour</b> filters it, <b>Space</b> adds room and echo, <b>Captured</b> reverses, stutters or slows it.</p>
+<h3>2. Build the song (Track)</h3>
+<p>Pick a style under <b>Lay out a style</b>, or add sections yourself. Choose a sound, click where it meets a section, then draw notes, use a quick rhythm, or press for an idea: bass, chords, arpeggio or melody. Keep the same key and chord number for parts that play together. Click a section to add risers and other lead-ins, or to make it open up or fade.</p>
+<h3>3. Finish (Mix)</h3>
+<p>Set each sound's volume and tone, press <b>Check the mix</b> and act on what it says, then <b>Save</b>. Club is loudest; Streaming suits services that even out loudness. MIDI saves just the notes for other music software.</p>
+<h3>Where things are</h3>
+<p>Songs are in <b>Documents\TranceMakr</b>, saved files in its <b>exports</b> folder, and tracks to compare with go in <b>references</b>. The open-source libraries used are listed in THIRD-PARTY.txt where TranceMakr is installed.</p>
+<form method="dialog"><button>Close</button></form>
+</dialog>
 <footer><span id="last" class="dim"></span><span class="sp"></span><span id="status" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button></footer>
 <script>
 "use strict";
@@ -74,6 +88,7 @@ const BLOCKS=[
   ["Gate: click the steps",["chop.pattern","Pattern"],["chop.depth","Depth of the chop",0,1,"%"],["chop.soft","Softness of edges",0,100,"ms"]],
   ["Duck with the kick",["pump.depth","Depth",0,1,"%"]]]],
  ["colour","Colour","Tone filters",[
+  ["Vocoder (shaped by another sound)",["vocode.with","Shaped by",[]],["vocode.mix","Amount",0,1,"%"]],
   ["Vowel (voice-like)",["vowel.mix","Amount",0,1,"%"],["vowel.from","Says",["a","e","i","o","u"]],["vowel.to","Turns into",["a","e","i","o","u"]],["vowel.time","Takes",0,30,"s"]],
   ["Distortion",["drive.amount","Drive",0,4]],
   ["Filter",["filter.kind","Lets through",["low","high","band"]],["filter.from","Cutoff at the start",20,20000,"log"],["filter.to","Cutoff at the end",20,20000,"log"],["filter.time","Glide time",0,60,"s"],["filter.resonance","Edge (resonance)",0,1,"%"]],
@@ -123,6 +138,12 @@ function slider([path,label,lo,hi,kind]){
 }
 function control(c){
   const[path,label,range]=c;
+  if(path==="vocode.with"){
+    const now=op("vocode");
+    const s=el("select",{id:path},el("option",{value:"",textContent:"nothing"}),...v.sounds.filter(x=>x.name!==selected).map(x=>el("option",{value:x.name,textContent:x.name,selected:now.with===x.name})));
+    s.onchange=()=>send({op:"vocode",with:s.value,mix:s.value?now.mix||1:0});
+    return el("div",{className:"ctl"},el("label",{htmlFor:path,textContent:label}),s);
+  }
   if(Array.isArray(range)){
     const[name,field]=path.split(".");
     const s=el("select",{id:path},...range.map(o=>el("option",{value:o,textContent:o,selected:op(name)[field]===o})));
@@ -211,6 +232,7 @@ const show=tab=>{
   if(v.sections){if(tab==="track")drawTrack();if(tab==="mix")drawMix()}
 };
 for(const t of ["lab","track","mix"])$("tab-"+t).onclick=()=>show(t);
+$("helpb").onclick=()=>$("help").showModal();
 $("play").onclick=()=>tool("play",{sound:selected});
 $("before").onclick=()=>tool("play",{sound:selected,before:true});
 $("loop").onclick=()=>tool("play",{});
