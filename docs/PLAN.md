@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 6 built, awaiting trial; parts of 7 done. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 7 built as far as needed for personal use, awaiting trial. **Windows only.**
 
 ## Approach
 
@@ -101,7 +101,7 @@ Wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and s
 
 A signed Windows installer (the signing account is yours and costs money), updates, licence notices, plain-language guide, trial on clean machines.
 
-*Done: licence notices, in-app guide, and CI installs and drives the app on a clean machine. Not done: code signing (needs a certificate or signing service you pay for), automatic updates (needs a signing key stored in the repository settings), a licence for TranceMakr itself (your choice), and your trial on your own machines.*
+*TranceMakr is for its owner's own use, so this milestone is closed. Done: licence notices, in-app guide, and CI installs and drives the app on a clean machine. Not being done: code signing, automatic updates and a licence for TranceMakr. Revisit these if others are to install it.*
 
 ## Working rules
 
