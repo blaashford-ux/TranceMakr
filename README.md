@@ -8,10 +8,11 @@ See [the design](docs/DESIGN.md) and [the plan](docs/PLAN.md).
 1. Run `TranceMakr-Setup.exe`. Windows may warn that the publisher is unknown: choose
    **More info**, then **Run anyway**.
 2. Open **TranceMakr** from the Start menu.
-3. Once only, press **Connect to Claude**, then **Install** in Claude Desktop.
+3. Once only: quit Claude completely (right-click its icon by the clock, **Quit**), press
+   **Connect to Claude**, then open Claude.
 
 After that, open TranceMakr yourself, or ask Claude for a sound and it opens it for you.
-To update, close TranceMakr and run the newer setup, then press Connect to Claude again.
+To update, close TranceMakr and run the newer setup, then reopen Claude. There is no need to connect again.
 
 ## By hand
 

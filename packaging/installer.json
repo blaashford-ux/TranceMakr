@@ -1,8 +1,13 @@
 {
   "bundle": {
     "resources": {
-      "../../dist/TranceMakr.mcpb": "TranceMakr.mcpb",
-      "../../dist/THIRD-PARTY.txt": "THIRD-PARTY.txt"
+      "../../dist/THIRD-PARTY.txt": "THIRD-PARTY.txt",
+      "../../target/release/trancemakr-bridge.exe": "trancemakr-bridge.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "../../packaging/hooks.nsh"
+      }
     }
   }
 }

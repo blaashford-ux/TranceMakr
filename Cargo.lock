@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "analysis"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "dsp",
  "png",
@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "dsp"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rustfft",
 ]
@@ -982,7 +982,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "dsp",
  "project",
@@ -2805,7 +2805,7 @@ dependencies = [
 
 [[package]]
 name = "project"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -3438,7 +3438,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "studio"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "analysis",
  "base64 0.22.1",
@@ -4200,7 +4200,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "trancemakr-bridge"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rmcp",
  "studio",
@@ -4209,7 +4209,7 @@ dependencies = [
 
 [[package]]
 name = "trancemakr-cli"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "dsp",
  "ebur128",
@@ -4220,7 +4220,7 @@ dependencies = [
 
 [[package]]
 name = "trancemakr-desktop"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.22.1",
  "cpal",
@@ -4903,7 +4903,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "words"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "analysis",
  "engine",

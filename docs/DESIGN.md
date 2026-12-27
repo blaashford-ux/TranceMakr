@@ -231,7 +231,7 @@ Claude handles the open-ended part: metaphors, references to other tracks, confl
 | App shell | Tauri 2 | Small installer; the engine lives in the same process | Electron: heavier, with the engine in a separate process |
 | Sound output | `cpal` | Windows sound system | |
 | MCP | `rmcp`, the official Rust SDK | Actively maintained | |
-| Installing | Windows installer with a Start menu icon; a Connect to Claude button installs the bundled `.mcpb` | Opens like any app, no config files | Editing JSON by hand: poor for this user |
+| Installing | Windows installer with a Start menu icon; a Connect to Claude button adds the bundled connector to Claude's settings file | Opens like any app, no config files | Editing JSON by hand: poor for this user |
 
 ### Rules the engine follows
 

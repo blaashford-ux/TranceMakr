@@ -1,6 +1,7 @@
 //! Everything the app does, without the window: the open project, its history,
 //! the tools Claude uses, playback and the local link.
 
+pub mod claude;
 mod flac;
 pub mod link;
 pub mod player;

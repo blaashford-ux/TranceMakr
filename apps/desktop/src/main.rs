@@ -54,22 +54,27 @@ async fn picture(shared: State<'_, Shared>, sound: String) -> Result<String, Str
     .await
 }
 
-/// Hand the bundled connector to Claude Desktop, which asks to install it.
+/// Add the bundled connector to Claude Desktop's settings.
 #[tauri::command]
 fn connect_claude(app: tauri::AppHandle) -> Result<String, String> {
-    let bundle = app
+    let bridge = app
         .path()
         .resource_dir()
         .map_err(|e| e.to_string())?
-        .join("TranceMakr.mcpb");
-    if !bundle.is_file() {
+        .join("trancemakr-bridge.exe");
+    if !bridge.is_file() {
         return Err("the Claude connector is missing; reinstall TranceMakr".into());
     }
-    std::process::Command::new("explorer")
-        .arg(&bundle)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok("Opening Claude. Press Install there, then ask it for a sound.".into())
+    // Windows may hand back a "\\?\" path, which other programs can trip over.
+    let bridge = bridge.to_string_lossy();
+    let bridge = bridge.strip_prefix(r"\\?\").unwrap_or(&bridge);
+    let folder = |name: &str| {
+        std::env::var_os(name)
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| format!("Windows did not say where {name} is"))
+    };
+    let folders = studio::claude::folders(&folder("APPDATA")?, &folder("LOCALAPPDATA")?);
+    studio::claude::connect(&folders, std::path::Path::new(bridge))
 }
 
 /// Tell the connector where this program is.

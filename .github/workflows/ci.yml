@@ -11,16 +11,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --release -- -D warnings
       - run: cargo test --release
-      - name: Package the Claude connector
+      - name: Build the Claude connector
+        run: cargo build --release -p trancemakr-bridge
+      - name: Gather licence notices
         shell: bash
         run: |
-          cargo build --release -p trancemakr-bridge
-          mkdir -p package/server dist
-          cp packaging/manifest.json package/
-          cp target/release/trancemakr-bridge.exe package/server/
-          npx --yes @anthropic-ai/mcpb@2 pack package dist/TranceMakr.mcpb
-      - name: Gather licence notices
-        run: python packaging/licences.py dist/THIRD-PARTY.txt
+          mkdir dist
+          python packaging/licences.py dist/THIRD-PARTY.txt
       - name: Build the installer
         working-directory: apps/desktop
         shell: bash
@@ -33,9 +30,9 @@ jobs:
           MSYS_NO_PATHCONV=1 ./dist/TranceMakr-Setup.exe /S
           dir="$LOCALAPPDATA/TranceMakr"
           ls "$dir"
-          test -f "$dir/TranceMakr.mcpb"
+          test -f "$dir/trancemakr-bridge.exe"
           test -f "$dir/THIRD-PARTY.txt"
-          python packaging/smoke.py "$dir/trancemakr.exe" package/server/trancemakr-bridge.exe
+          python packaging/smoke.py "$dir/trancemakr.exe" "$dir/trancemakr-bridge.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: TranceMakr-Setup
