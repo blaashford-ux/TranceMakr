@@ -1,6 +1,6 @@
 //! The settings a sound ends up with after all its steps.
 
-use project::{Block, FilterKind, Op, Project, Wave};
+use project::{Block, FilterKind, Op, Project, Vowel, Wave};
 
 #[derive(Clone, Debug)]
 pub struct Patch {
@@ -21,6 +21,12 @@ pub struct Patch {
     pub pump: f32,
     pub echo: Option<(f32, f32, f32)>,
     pub room: Option<(f32, f32)>,
+    pub morph: Option<(f32, f32, f32)>,
+    pub sync: Option<(f32, f32, f32)>,
+    /// Blend, ring time and brightness of a plucked string.
+    pub string: Option<(f32, f32, f32)>,
+    pub vowel: Option<(Vowel, Vowel, f32, f32)>,
+    pub shimmer: Option<(f32, f32)>,
     /// Edits to the frozen audio, applied in order.
     pub frozen: Vec<Op>,
 }
@@ -46,6 +52,11 @@ impl Default for Patch {
             pump: 0.0,
             echo: None,
             room: None,
+            morph: None,
+            sync: None,
+            string: None,
+            vowel: None,
+            shimmer: None,
             frozen: Vec::new(),
         }
     }
@@ -127,6 +138,36 @@ impl Patch {
                 }
                 None => self.frozen.push(Op::Reverse),
             },
+            Op::Morph { from, to, time } => {
+                self.morph = (from > 0.0 || to > 0.0).then_some((from, to, time));
+            }
+            Op::Sync { from, to, time } => {
+                self.sync = (from > 1.0 || to > 1.0).then_some((from, to, time));
+            }
+            Op::Strings {
+                mix,
+                decay,
+                brightness,
+            } => self.string = (mix > 0.0).then_some((mix, decay, brightness)),
+            Op::Vowel {
+                from,
+                to,
+                time,
+                mix,
+            } => self.vowel = (mix > 0.0).then_some((from, to, time, mix)),
+            Op::Shimmer { size, mix } => self.shimmer = (mix > 0.0).then_some((size, mix)),
+            Op::Stutter { count, .. } => {
+                self.frozen.retain(|o| !matches!(o, Op::Stutter { .. }));
+                if count > 1 {
+                    self.frozen.push(op.clone());
+                }
+            }
+            Op::TapeStop { time } => {
+                self.frozen.retain(|o| !matches!(o, Op::TapeStop { .. }));
+                if time > 0.0 {
+                    self.frozen.push(op.clone());
+                }
+            }
             Op::Speed { semitones } => {
                 self.frozen.retain(|o| !matches!(o, Op::Speed { .. }));
                 if semitones != 0.0 {
@@ -165,11 +206,14 @@ impl Patch {
             Block::Start => {
                 (self.wave, self.copies, self.cents, self.width) = (plain.wave, 1, 0.0, 0.0);
                 (self.sub, self.fm, self.ring, self.pitch) = (0.0, None, None, None);
+                (self.morph, self.sync, self.string) = (None, None, None);
             }
             Block::Shape => (self.shape, self.bursts) = (plain.shape, plain.bursts),
             Block::Chop => (self.chop, self.pump) = (None, 0.0),
-            Block::Colour => (self.drive, self.filter, self.low_cut) = (0.0, None, 0.0),
-            Block::Space => (self.echo, self.room) = (None, None),
+            Block::Colour => {
+                (self.drive, self.filter, self.low_cut, self.vowel) = (0.0, None, 0.0, None);
+            }
+            Block::Space => (self.echo, self.room, self.shimmer) = (None, None, None),
             Block::Captured => self.frozen.clear(),
         }
     }
@@ -209,6 +253,20 @@ impl Patch {
             _ => None,
         });
         let (start, end) = slice.unwrap_or((0.0, 1.0));
+        let morph = self.morph.unwrap_or((0.0, 0.0, 0.5));
+        let sync = self.sync.unwrap_or((1.0, 1.0, 0.5));
+        let string = self.string.unwrap_or((0.0, 1.5, 0.6));
+        let vowel = self.vowel.unwrap_or((Vowel::A, Vowel::O, 0.5, 0.0));
+        let shimmer = self.shimmer.unwrap_or((0.7, 0.0));
+        let stutter = self.frozen.iter().find_map(|o| match o {
+            Op::Stutter { size, count, rush } => Some((*size, *count, *rush)),
+            _ => None,
+        });
+        let stutter = stutter.unwrap_or((0.1, 1, 0.0));
+        let stop = self.frozen.iter().find_map(|o| match o {
+            Op::TapeStop { time } => Some(*time),
+            _ => None,
+        });
         vec![
             Op::Wave { wave: self.wave },
             Op::Copies {
@@ -270,6 +328,39 @@ impl Patch {
                 semitones: speed.unwrap_or(0.0),
             },
             Op::Slice { start, end },
+            Op::Morph {
+                from: morph.0,
+                to: morph.1,
+                time: morph.2,
+            },
+            Op::Sync {
+                from: sync.0,
+                to: sync.1,
+                time: sync.2,
+            },
+            Op::Strings {
+                mix: string.0,
+                decay: string.1,
+                brightness: string.2,
+            },
+            Op::Vowel {
+                from: vowel.0,
+                to: vowel.1,
+                time: vowel.2,
+                mix: vowel.3,
+            },
+            Op::Shimmer {
+                size: shimmer.0,
+                mix: shimmer.1,
+            },
+            Op::Stutter {
+                size: stutter.0,
+                count: stutter.1,
+                rush: stutter.2,
+            },
+            Op::TapeStop {
+                time: stop.unwrap_or(0.0),
+            },
         ]
     }
 }

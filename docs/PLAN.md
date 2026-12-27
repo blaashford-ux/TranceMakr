@@ -1,6 +1,6 @@
 # TranceMakr: build plan
 
-Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 5 built, awaiting trial. **Windows only.**
+Follows [DESIGN.md](DESIGN.md). Status: milestone 1 approved; milestones 2 to 5 and the sound tools of 6 built, awaiting trial. **Windows only.**
 
 ## Approach
 
@@ -94,6 +94,8 @@ tests/        reference renders and scripted conversations
 ## Milestone 6: breadth and help
 
 Wavetable, hard sync, vowel and string sounds; stutter, tape-stop, vocoder and shimmer; more words; defaults that learn your taste; optional melody and structure suggestions; other trance styles; MIDI export.
+
+*Built so far: morphing (wavetable), hard sync, plucked string, string section, vowels, stutter, tape stop, shimmer, and words for each. Still to do: vocoder, defaults that learn your taste, melody and structure suggestions, other trance styles, MIDI export.*
 
 ## Milestone 7: release
 

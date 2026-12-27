@@ -84,6 +84,52 @@ pub enum FilterKind {
 #[derive(Serialize, Deserialize, Clone, Debug, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
+    /// A wave that changes shape as it plays. Positions run 0 sine, 1 hollow,
+    /// 2 buzzy, 3 thin and nasal. Glides from `from` to `to` over `time`
+    /// seconds. Both 0 turns it off.
+    Morph {
+        from: f32,
+        to: f32,
+        time: f32,
+    },
+    /// Hard sync: a second wave restarted by the first, its speed swept from
+    /// `from` to `to` times the note. Both 1 turns it off. Tearing, vocal leads.
+    Sync {
+        from: f32,
+        to: f32,
+        time: f32,
+    },
+    /// A plucked string, worked out from physics, blended in by `mix`. It rings
+    /// for about `decay` seconds; `brightness` 0-1.
+    #[serde(rename = "string")]
+    Strings {
+        mix: f32,
+        decay: f32,
+        brightness: f32,
+    },
+    /// Makes the tone say a vowel, gliding from one to another.
+    Vowel {
+        from: Vowel,
+        to: Vowel,
+        time: f32,
+        mix: f32,
+    },
+    /// A glittering tail an octave up.
+    Shimmer {
+        size: f32,
+        mix: f32,
+    },
+    /// Repeats the first `size` seconds `count` times, each shorter by
+    /// `rush` (0-1). A count of 1 turns it off.
+    Stutter {
+        size: f32,
+        count: u32,
+        rush: f32,
+    },
+    /// The last `time` seconds slow to a stop, like a record. 0 turns it off.
+    TapeStop {
+        time: f32,
+    },
     Wave {
         wave: Wave,
     },
@@ -292,6 +338,16 @@ pub struct Part {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+pub enum Vowel {
+    A,
+    E,
+    I,
+    O,
+    U,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Automate {
     /// Volume, in decibels relative to the track's level.
     Level,
@@ -479,6 +535,39 @@ impl Op {
                 within("mix", mix, 0.0, 1.0)
             }
             Op::Speed { semitones } => within("semitones", semitones, -36.0, 36.0),
+            Op::Morph { from, to, time } => {
+                within("from", from, 0.0, 3.0)?;
+                within("to", to, 0.0, 3.0)?;
+                within("time", time, 0.0, 60.0)
+            }
+            Op::Sync { from, to, time } => {
+                within("from", from, 1.0, 16.0)?;
+                within("to", to, 1.0, 16.0)?;
+                within("time", time, 0.0, 60.0)
+            }
+            Op::Strings {
+                mix,
+                decay,
+                brightness,
+            } => {
+                within("mix", mix, 0.0, 1.0)?;
+                within("decay", decay, 0.05, 30.0)?;
+                within("brightness", brightness, 0.0, 1.0)
+            }
+            Op::Vowel { time, mix, .. } => {
+                within("time", time, 0.0, 60.0)?;
+                within("mix", mix, 0.0, 1.0)
+            }
+            Op::Shimmer { size, mix } => {
+                within("size", size, 0.0, 1.0)?;
+                within("mix", mix, 0.0, 1.0)
+            }
+            Op::Stutter { size, count, rush } => {
+                within("size", size, 0.01, 2.0)?;
+                within("count", count as f32, 1.0, 32.0)?;
+                within("rush", rush, 0.0, 0.5)
+            }
+            Op::TapeStop { time } => within("time", time, 0.0, 10.0),
             Op::Slice { start, end } => {
                 within("start", start, 0.0, 1.0)?;
                 within("end", end, start, 1.0)

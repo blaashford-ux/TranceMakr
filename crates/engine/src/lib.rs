@@ -194,6 +194,9 @@ fn play(patch: &Patch, tables: &Tables, notes: &[Note], bpm: f32, kicks: &[usize
     if let Some((size, mix)) = patch.room {
         effects::reverb(&mut bus, size, mix, SAMPLE_RATE as f32);
     }
+    if let Some((size, mix)) = patch.shimmer {
+        effects::shimmer(&mut bus, size, mix, SAMPLE_RATE as f32);
+    }
     if patch.pump > 0.0 {
         effects::pump(&mut bus, kicks, patch.pump, beat * 0.75);
     }

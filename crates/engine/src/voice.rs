@@ -4,7 +4,7 @@ use crate::patch::Patch;
 use dsp::filter::{Kind, Svf};
 use dsp::osc::{Tables, Wave};
 use dsp::{midi_to_hz, resample, Stereo};
-use project::{FilterKind, Op};
+use project::{FilterKind, Op, Vowel};
 use std::f32::consts::TAU;
 
 /// Work at a multiple of the output rate when a step creates new harmonics.
@@ -29,6 +29,123 @@ fn envelope(t: f32, held: f32, (attack, decay, sustain, release): (f32, f32, f32
     }
 }
 
+/// A burst of noise going round a delay line, losing a little each time.
+struct PluckedString {
+    line: Vec<f32>,
+    at: usize,
+    seed: u32,
+    excite: usize,
+    soften: f32,
+    decay: f32,
+    rate: f32,
+}
+
+impl PluckedString {
+    fn new(rate: f32, decay: f32, brightness: f32, copy: u32) -> Self {
+        Self {
+            line: vec![0.0; (rate / 16.0) as usize],
+            at: 0,
+            seed: 0x2545_F491 ^ copy.wrapping_mul(0x9E37_79B9),
+            excite: 0,
+            soften: 0.5 - 0.45 * brightness.clamp(0.0, 1.0),
+            decay,
+            rate,
+        }
+    }
+
+    fn next(&mut self, hz: f32) -> f32 {
+        let len = self.line.len();
+        let hz = hz.clamp(20.0, 8000.0);
+        // The averaging below adds `soften` samples of its own.
+        let delay = (self.rate / hz - self.soften).max(2.0);
+        let back = |n: usize| self.line[(self.at + len - n.min(len - 1)) % len];
+        let (whole, part) = (delay as usize, delay.fract());
+        let read = |n: usize| back(n) * (1.0 - part) + back(n + 1) * part;
+        let mut v = read(whole) * (1.0 - self.soften) + read(whole + 1) * self.soften;
+        v *= 10f32.powf(-3.0 / (hz * self.decay));
+        if self.excite <= (self.rate / hz) as usize {
+            // Repeatable noise.
+            self.seed ^= self.seed << 13;
+            self.seed ^= self.seed >> 17;
+            self.seed ^= self.seed << 5;
+            v += (self.seed as f32 / u32::MAX as f32) * 1.4 - 0.7;
+            self.excite += 1;
+        }
+        self.line[self.at] = v;
+        self.at = (self.at + 1) % len;
+        v
+    }
+}
+
+/// The three strongest resonances of a voice saying each vowel.
+fn formants(v: Vowel) -> [f32; 3] {
+    match v {
+        Vowel::A => [800.0, 1150.0, 2900.0],
+        Vowel::E => [400.0, 1700.0, 2600.0],
+        Vowel::I => [300.0, 2250.0, 3000.0],
+        Vowel::O => [450.0, 800.0, 2830.0],
+        Vowel::U => [325.0, 700.0, 2700.0],
+    }
+}
+
+fn vowel(audio: &mut [f32], from: Vowel, to: Vowel, time: f32, mix: f32, sr: f32, factor: usize) {
+    let (a, b) = (formants(from), formants(to));
+    let mut bands = [Svf::default(); 3];
+    for (i, v) in audio.iter_mut().enumerate() {
+        if i % (16 * factor) == 0 {
+            let x = (i as f32 / sr / time.max(0.001)).min(1.0);
+            for (k, band) in bands.iter_mut().enumerate() {
+                band.set(a[k] * (b[k] / a[k]).powf(x), 0.975, sr);
+            }
+        }
+        let wet: f32 = bands
+            .iter_mut()
+            .zip([1.0, 0.7, 0.35])
+            .map(|(band, level)| band.process(Kind::Band, *v) * level)
+            .sum();
+        *v = *v * (1.0 - mix) + wet * 2.0 * mix;
+    }
+}
+
+/// The first `size` samples again and again, then the sound carries on.
+fn stutter(audio: &[[f32; 2]], size: f32, count: u32, rush: f32) -> Stereo {
+    let mut out = Stereo::new();
+    let mut length = size;
+    for _ in 0..count.saturating_sub(1) {
+        let n = (length as usize)
+            .clamp(1, audio.len().max(1))
+            .min(audio.len());
+        let edge = 96.min(n / 2);
+        out.extend(audio[..n].iter().enumerate().map(|(i, s)| {
+            let g = (i.min(n - 1 - i) as f32 / edge.max(1) as f32).min(1.0);
+            [s[0] * g, s[1] * g]
+        }));
+        length *= 1.0 - rush;
+    }
+    out.extend_from_slice(audio);
+    out
+}
+
+/// Play the last `len` samples ever slower until they stop.
+fn tape_stop(audio: &mut Stereo, len: usize) {
+    let len = len.min(audio.len());
+    if len < 2 {
+        return;
+    }
+    let tail = audio.split_off(audio.len() - len);
+    for n in 0..len * 2 {
+        // Speed falls evenly from 1 to 0 while `len` samples are used up.
+        let pos = n as f32 - (n * n) as f32 / (4 * len) as f32;
+        let i = (pos as usize).min(len - 1);
+        let next = tail[(i + 1).min(len - 1)];
+        let t = pos.fract();
+        let fade = (1.0 - n as f32 / (len * 2) as f32).min(0.25) * 4.0;
+        audio.push(std::array::from_fn(|c| {
+            (tail[i][c] + (next[c] - tail[i][c]) * t) * fade
+        }));
+    }
+}
+
 fn glide(from: f32, to: f32, time: f32, t: f32) -> f32 {
     let x = (t / time.max(0.001)).min(1.0);
     // Falls are fast then settle, like a drum. Rises gather speed, like a build.
@@ -48,7 +165,8 @@ pub fn render(
     velocity: f32,
     rate: u32,
 ) -> Stereo {
-    let non_linear = patch.fm.is_some() || patch.ring.is_some() || patch.drive > 0.0;
+    let non_linear =
+        patch.fm.is_some() || patch.ring.is_some() || patch.sync.is_some() || patch.drive > 0.0;
     let factor = if non_linear { OVERSAMPLE } else { 1 };
     let sr = (rate as usize * factor) as f32;
     let (bursts, gap) = patch.bursts;
@@ -86,6 +204,9 @@ pub fn render(
         let mut ring_phase = 0.25f32;
         let mut sub_phase = 0.0f32;
         let (mut y1, mut y2) = (0.0f32, 0.0f32);
+        let mut string = patch
+            .string
+            .map(|(_, decay, brightness)| PluckedString::new(sr, decay, brightness, copy));
 
         for i in 0..samples {
             let t = i as f32 / sr;
@@ -100,7 +221,24 @@ pub fn render(
                 offset = m * amount * fade / TAU;
                 mod_phase = (mod_phase + hz * ratio / sr).fract();
             }
-            let mut v = tables.read(wave, phase + offset, hz);
+            // Synced, the heard wave restarts with every cycle of the note.
+            let (at, pitch_of_at) = match patch.sync {
+                Some((a, b, time)) => {
+                    let ratio = glide(a, b, time, t);
+                    ((phase + offset).rem_euclid(1.0) * ratio, hz * ratio)
+                }
+                None => (phase + offset, hz),
+            };
+            let mut v = match patch.morph {
+                Some((a, b, time)) => {
+                    let position = a + (b - a) * (t / time.max(0.001)).min(1.0);
+                    tables.morph(position, at, pitch_of_at)
+                }
+                None => tables.read(wave, at, pitch_of_at),
+            };
+            if let (Some(s), Some((mix, ..))) = (&mut string, patch.string) {
+                v = v * (1.0 - mix) + s.next(hz) * mix;
+            }
             if let Some((ratio, mix)) = patch.ring {
                 v *= 1.0 - mix + mix * (TAU * ring_phase).sin();
                 ring_phase = (ring_phase + hz * ratio / sr).fract();
@@ -122,6 +260,9 @@ pub fn render(
             channel
                 .iter_mut()
                 .for_each(|v| *v = (*v * gain).tanh() * makeup);
+        }
+        if let Some((from, to, time, mix)) = patch.vowel {
+            vowel(channel, from, to, time, mix, sr, factor);
         }
         let mut main = Svf::default();
         let mut low_cut = Svf::default();
@@ -177,6 +318,8 @@ pub fn render(
     for op in &patch.frozen {
         match *op {
             Op::Reverse => out.reverse(),
+            Op::Stutter { size, count, rush } => out = stutter(&out, size * sr, count, rush),
+            Op::TapeStop { time } => tape_stop(&mut out, (time * sr) as usize),
             Op::Speed { semitones } => out = resample::speed(&out, 2f32.powf(semitones / 12.0)),
             Op::Slice { start, end } => {
                 let a = (start.clamp(0.0, 1.0) * out.len() as f32) as usize;

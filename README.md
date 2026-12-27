@@ -42,6 +42,8 @@ in `Documents\TranceMakr\references`.
 - "Take that and make it metallic, like a cymbal."
 - "I want something long that creeps in slowly, then chop it into a gallop."
 - "Give me three versions of that and I'll pick."
+- "Make it sound like it's talking." Or a choir, a harp, strings, something screaming,
+  glitchy, shimmering, or winding down like a record switched off.
 - "Go back to how it was."
 
 Songs and exported sounds are saved in `Documents\TranceMakr`.

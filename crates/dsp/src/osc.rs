@@ -73,4 +73,19 @@ impl Tables {
         let frac = pos.fract();
         table[i] + (table[(i + 1) % SIZE] - table[i]) * frac
     }
+
+    /// Between shapes: 0 sine, 1 square, 2 saw, 3 a thin pulse.
+    pub fn morph(&self, position: f32, phase: f32, hz: f32) -> f32 {
+        let position = position.clamp(0.0, 3.0);
+        let shape = |i: usize| match i {
+            0 => self.read(Wave::Sine, phase, hz),
+            1 => self.read(Wave::Square, phase, hz),
+            2 => self.read(Wave::Saw, phase, hz),
+            // Two saws a little apart, subtracted: a narrow pulse.
+            _ => 0.8 * (self.read(Wave::Saw, phase, hz) - self.read(Wave::Saw, phase + 0.12, hz)),
+        };
+        let low = (position as usize).min(2);
+        let blend = position - low as f32;
+        shape(low) * (1.0 - blend) + shape(low + 1) * blend
+    }
 }

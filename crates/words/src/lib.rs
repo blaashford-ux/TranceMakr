@@ -2,7 +2,7 @@
 
 use analysis::Measures;
 use engine::patch::Patch;
-use project::{FilterKind, Op, Wave};
+use project::{FilterKind, Op, Vowel, Wave};
 
 /// What should measurably happen when a word is applied.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,6 +105,15 @@ words! {
     "falling", Different, "pitch sinks over the note";
     "dive", Different, "pitch drops very fast, which turns a tone into a kick or zap";
     "backwards", SlowerStart, "plays the sound reversed";
+    "talking", Different, "moves between vowels, like a voice saying wow";
+    "choir", Different, "many voices singing ahh";
+    "strings", SlowerStart, "a bowed string section: several players easing in";
+    "harp", Different, "a plucked string, like a harp or koto";
+    "screaming", Brighter, "a tearing, synced lead tone";
+    "morphing", Different, "the tone changes shape as it plays";
+    "glitchy", Different, "the start repeats in a rushing stutter";
+    "tape stop", Different, "winds down to a halt, like a record switched off";
+    "shimmering", Longer, "a glittering tail an octave up";
 }
 
 pub const AMOUNTS: [(&str, f32); 3] = [("a touch", 0.5), ("some", 1.0), ("a lot", 2.0)];
@@ -382,6 +391,76 @@ pub fn ops(word: &str, amount: &str, p: &Patch, seconds: f32) -> Result<Vec<Op>,
                 mix: (room_mix + 0.25 * k).min(0.8),
             },
         ],
+        "talking" => vec![
+            Op::Vowel {
+                from: Vowel::U,
+                to: Vowel::A,
+                time: (seconds * 0.6).max(0.05),
+                mix: (0.6 + 0.3 * k).min(1.0),
+            },
+            Op::Wave { wave: Wave::Saw },
+        ],
+        "choir" => vec![
+            Op::Wave { wave: Wave::Saw },
+            copies(p.copies.max(5), p.cents.max(14.0), p.width.max(0.7)),
+            Op::Vowel {
+                from: Vowel::A,
+                to: Vowel::A,
+                time: 0.1,
+                mix: (0.7 + 0.2 * k).min(1.0),
+            },
+            shape(
+                attack.max(0.1) * octaves(0.5),
+                decay,
+                sustain.max(0.85),
+                release.max(0.3),
+            ),
+        ],
+        "strings" => vec![
+            Op::Wave { wave: Wave::Saw },
+            copies(p.copies.max(6), p.cents.max(16.0), p.width.max(0.8)),
+            shape(
+                attack.max(0.06) * octaves(1.5),
+                decay,
+                sustain.max(0.85),
+                release.max(0.3),
+            ),
+            filter(FilterKind::Low, 6000.0, 6000.0, 0.001, 0.05),
+        ],
+        "harp" => vec![
+            Op::Strings {
+                mix: 1.0,
+                decay: (1.2 * octaves(0.6)).min(12.0),
+                brightness: 0.6,
+            },
+            shape(0.001, decay, 1.0, release.max(0.2)),
+        ],
+        "screaming" => vec![
+            Op::Wave { wave: Wave::Saw },
+            Op::Sync {
+                from: (2.0 * octaves(0.5)).min(16.0),
+                to: (4.0 * octaves(0.5)).min(16.0),
+                time: seconds.clamp(0.05, 60.0),
+            },
+            drive(p.drive + 0.25 * k),
+        ],
+        "morphing" => vec![Op::Morph {
+            from: 0.0,
+            to: (1.5 * octaves(0.5)).min(3.0),
+            time: seconds.clamp(0.05, 60.0),
+        }],
+        "glitchy" => vec![Op::Stutter {
+            size: (seconds / 8.0).clamp(0.01, 2.0),
+            count: (4.0 * octaves(0.6)).round().clamp(2.0, 32.0) as u32,
+            rush: 0.15,
+        }],
+        "tape stop" => vec![Op::TapeStop {
+            time: (seconds * 0.4 * k).clamp(0.05, 10.0),
+        }],
+        "shimmering" => vec![Op::Shimmer {
+            size: 0.8,
+            mix: (0.35 * k).min(1.0),
+        }],
         "stutter" => vec![chop("x.x.x.x.x.x.x.x.", 0.6 + 0.2 * k)],
         "gallop" => vec![chop("x.xxx.xxx.xxx.xx", 0.6 + 0.2 * k)],
         "offbeat" => vec![chop("..x...x...x...x.", 0.6 + 0.2 * k)],

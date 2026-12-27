@@ -61,6 +61,9 @@ const BLOCKS=[
   ["Tone",["wave.wave","Wave",["sine","saw","square"]]],
   ["Copies",["copies.count","How many",1,16,"int"],["copies.cents","How out of tune",0,100,"cents"],["copies.width","Spread left to right",0,1,"%"]],
   ["Under it",["sub.level","Octave-below tone",0,2,"%"]],
+  ["Morphing wave (0 sine, 1 hollow, 2 buzzy, 3 nasal)",["morph.from","Starts as",0,3],["morph.to","Ends as",0,3],["morph.time","Takes",0,30,"s"]],
+  ["Sync (tearing tone)",["sync.from","Starts at",1,16,"log"],["sync.to","Ends at",1,16,"log"],["sync.time","Takes",0,30,"s"]],
+  ["Plucked string",["string.mix","Amount",0,1,"%"],["string.decay","Rings for",0.05,12,"s"],["string.brightness","Brightness",0,1,"%"]],
   ["Wobble (FM)",["fm.amount","Amount",0,40],["fm.ratio","Speed against the note",0.01,32,"log"],["fm.feedback","Hiss (feedback)",0,6],["fm.decay","Fades over (0 = never)",0,30,"s"]],
   ["Metal (ring)",["ring.mix","Amount",0,1,"%"],["ring.ratio","Speed against the note",0.01,32,"log"]],
   ["Pitch over the note",["pitch.from","Starts at",-60,60,"semitones"],["pitch.to","Ends at",-60,60,"semitones"],["pitch.time","Time to get there",0,60,"s"]]]],
@@ -71,14 +74,18 @@ const BLOCKS=[
   ["Gate: click the steps",["chop.pattern","Pattern"],["chop.depth","Depth of the chop",0,1,"%"],["chop.soft","Softness of edges",0,100,"ms"]],
   ["Duck with the kick",["pump.depth","Depth",0,1,"%"]]]],
  ["colour","Colour","Tone filters",[
+  ["Vowel (voice-like)",["vowel.mix","Amount",0,1,"%"],["vowel.from","Says",["a","e","i","o","u"]],["vowel.to","Turns into",["a","e","i","o","u"]],["vowel.time","Takes",0,30,"s"]],
   ["Distortion",["drive.amount","Drive",0,4]],
   ["Filter",["filter.kind","Lets through",["low","high","band"]],["filter.from","Cutoff at the start",20,20000,"log"],["filter.to","Cutoff at the end",20,20000,"log"],["filter.time","Glide time",0,60,"s"],["filter.resonance","Edge (resonance)",0,1,"%"]],
   ["Remove lows",["low_cut.hz","Below",0,16000,"Hz"]]]],
  ["space","Space","Echo and room",[
   ["Echo",["echo.mix","Amount",0,1,"%"],["echo.beats","Gap in beats",0.0625,8,"log"],["echo.feedback","Repeats",0,0.9,"%"]],
-  ["Room",["room.mix","Amount",0,1,"%"],["room.size","Size",0,1,"%"]]]],
+  ["Room",["room.mix","Amount",0,1,"%"],["room.size","Size",0,1,"%"]],
+  ["Shimmer (octave-up tail)",["shimmer.mix","Amount",0,1,"%"],["shimmer.size","Size",0,1,"%"]]]],
  ["captured","Captured","Reverse and cut",[
-  ["Frozen audio",["reverse.on","Play backwards"],["speed.semitones","Tape speed",-36,36,"semitones"],["slice.start","Keep from",0,1,"%"],["slice.end","Keep to",0,1,"%"]]]]];
+  ["Frozen audio",["reverse.on","Play backwards"],["speed.semitones","Tape speed",-36,36,"semitones"],["slice.start","Keep from",0,1,"%"],["slice.end","Keep to",0,1,"%"]],
+  ["Stutter",["stutter.count","Repeats",1,32,"int"],["stutter.size","Piece length",0.01,1,"s"],["stutter.rush","Speeding up",0,0.5,"%"]],
+  ["Tape stop",["tape_stop.time","Winds down over",0,10,"s"]]]]];
 
 let v={}, selected="", block="start", seen=-1, busy=false;
 const say=t=>$("status").textContent=String(t).split("\n")[0];

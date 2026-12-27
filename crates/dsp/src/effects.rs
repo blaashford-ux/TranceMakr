@@ -128,6 +128,45 @@ pub fn reverb(audio: &mut Stereo, size: f32, mix: f32, sample_rate: f32) {
     }
 }
 
+/// A reverberant copy an octave up, added to the sound.
+pub fn shimmer(audio: &mut Stereo, size: f32, mix: f32, sample_rate: f32) {
+    if mix <= 0.0 {
+        return;
+    }
+    // Two read points sweep a short window at double speed, crossfaded.
+    const WINDOW: usize = 2400;
+    let at = |i: isize, c: usize, audio: &Stereo| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| audio.get(i))
+            .map_or(0.0, |s| s[c])
+    };
+    let mut up: Stereo = (0..audio.len())
+        .map(|n| {
+            std::array::from_fn(|c| {
+                (0..2)
+                    .map(|half| {
+                        let phase = (n + half * WINDOW / 2) % WINDOW;
+                        let read = n as isize - (WINDOW - phase) as isize + phase as isize;
+                        let gain = (std::f32::consts::PI * phase as f32 / WINDOW as f32).sin();
+                        at(read.min(n as isize), c, audio) * gain * gain
+                    })
+                    .sum()
+            })
+        })
+        .collect();
+    let dry = up.clone();
+    reverb(&mut up, size, 1.0, sample_rate);
+    let extra = up.len().saturating_sub(audio.len());
+    audio.resize(audio.len() + extra, [0.0; 2]);
+    for (i, (s, w)) in audio.iter_mut().zip(&up).enumerate() {
+        let d = dry.get(i).copied().unwrap_or([0.0; 2]);
+        for c in 0..2 {
+            s[c] += (w[c] - d[c]) * mix;
+        }
+    }
+}
+
 /// Keep peaks under `ceiling`, looking ahead so gain changes are smooth.
 pub fn limit(audio: &mut Stereo, ceiling: f32, sample_rate: f32) {
     let look = (0.004 * sample_rate) as usize;
