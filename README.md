@@ -37,6 +37,18 @@ advice, then **Save**. "Club" is loud (-8 LUFS); "Streaming" is a little quieter
 each sound separately if you tick them. To compare with a favourite track, put its file
 in `Documents\TranceMakr\references`.
 
+## Working from a track you like
+
+Put its WAV, FLAC or MP3 in `Documents\TranceMakr\references`, then open **Recreate**.
+
+1. **Read it** finds the tempo, key, sections, kick and bass. **Build this layout** makes a
+   song of the same shape, with a starting kick and bass.
+2. To copy a sound, find a moment where it plays on its own, give the start and length in
+   seconds, and press **Find this sound**. It takes up to a minute and offers three versions.
+
+You get a close relative of the track, not a copy. It cannot pull sounds out of a busy
+section, and melodies are not transcribed. Keep recreations for yourself.
+
 ## Things to try
 
 - "Make a new project. Start from a pure tone and make me a deep thump."

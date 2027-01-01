@@ -2,6 +2,7 @@
 
 use crate::session::finish::CheckMix;
 use crate::session::ideas::{LayOut, Remember, SuggestPattern};
+use crate::session::recreate::{BuildFrom, Clip, MatchSound, Reference};
 use crate::session::track::*;
 use crate::session::*;
 use crate::{lock, Shared};
@@ -39,6 +40,7 @@ Building a track:
 - get_project reports their_taste. Lean towards it, and use remember when they tell you something lasting about what they like.
 - suggest_pattern gives starting points; offer them, do not impose them. lay_out gives a whole song shape in a style.
 - To make one sound take on the movement of another (a vocoder), set_controls with op vocode: with that sound's name, mix 0-1. It works best with a bright, rich sound shaped by a talking or rhythmic one.
+- To work from a track of theirs: analyse_track, then build_from_track (it replaces the arrangement, so say so first). To copy a sound, ask where it plays on its own (start in seconds and how long), confirm with hear_reference, then match_sound. You cannot hear: report the numbers plainly and let them judge. Recreations are for their own use; releasing someone else's melody needs permission.
 - Sounds whose names contain \"kick\" make the others duck, if their pump is on.";
 
 fn schema<T: JsonSchema>() -> Value {
@@ -109,6 +111,10 @@ pub fn tools() -> Vec<Tool> {
         ("lay_out", "Set up the sections and tempo of a style: uplifting, progressive, psy or tech.", schema::<LayOut>()),
         ("suggest_pattern", "Write a bassline, chords, arpeggio or melody idea into a section.", schema::<SuggestPattern>()),
         ("remember", "Note something about their taste, to use in every project.", schema::<Remember>()),
+        ("analyse_track", "Read a reference track: tempo, key, sections, kick and bass rhythm.", schema::<Reference>()),
+        ("build_from_track", "Replace the arrangement with one laid out like a reference track, with a starting kick and bass.", schema::<BuildFrom>()),
+        ("hear_reference", "Play a short stretch of a reference track.", schema::<Clip>()),
+        ("match_sound", "Make a new sound as close as possible to a short stretch of a reference where it plays on its own.", schema::<MatchSound>()),
         (
             "analyze",
             "Measurements and a picture of one note of a sound.",
@@ -185,6 +191,10 @@ pub fn dispatch(session: &mut Session, name: &str, input: Value) -> Outcome {
         "lay_out" => session.lay_out(args(input)?),
         "suggest_pattern" => session.suggest_pattern(args(input)?),
         "remember" => session.remember(args(input)?),
+        "analyse_track" => session.analyse_track(args(input)?),
+        "build_from_track" => session.build_from_track(args(input)?),
+        "hear_reference" => session.hear_reference(args(input)?),
+        "match_sound" => session.match_sound(args(input)?),
         "analyze" => session.analyze(args(input)?),
         "play" => session.play(args(input)?),
         "stop" => session.stop(),

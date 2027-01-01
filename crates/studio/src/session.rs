@@ -3,6 +3,7 @@
 pub mod finish;
 pub mod ideas;
 mod midi;
+pub mod recreate;
 pub mod track;
 
 use crate::player::Output;

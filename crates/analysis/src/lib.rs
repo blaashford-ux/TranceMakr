@@ -1,5 +1,7 @@
 //! Numbers and pictures describing a sound, standing in for ears.
 
+pub mod track;
+
 use rustfft::{num_complex::Complex, FftPlanner};
 use serde::Serialize;
 

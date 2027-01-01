@@ -103,6 +103,10 @@ A signed Windows installer (the signing account is yours and costs money), updat
 
 *TranceMakr is for its owner's own use, so this milestone is closed. Done: licence notices, in-app guide, and CI installs and drives the app on a clean machine. Not being done: code signing, automatic updates and a licence for TranceMakr. Revisit these if others are to install it.*
 
+## Milestone 8: work from a track
+
+Read a reference (tempo, key, sections, kick and bass) and match sounds that play on their own. Not done: splitting a mix into instruments, transcribing melodies and chords.
+
 ## Working rules
 
 - Tests are written alongside each part; reference renders change only when you approve the new sound.

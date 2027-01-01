@@ -109,7 +109,7 @@ fn mp3(path: &Path, audio: &[[f32; 2]]) -> Result<(), String> {
 }
 
 /// Decode a WAV, FLAC or MP3 file to 48 kHz stereo (the first ten minutes).
-fn read_audio(path: &Path) -> Result<Vec<[f32; 2]>, String> {
+pub(super) fn read_audio(path: &Path) -> Result<Vec<[f32; 2]>, String> {
     use symphonia::core::audio::SampleBuffer;
     use symphonia::core::io::MediaSourceStream;
     use symphonia::core::probe::Hint;

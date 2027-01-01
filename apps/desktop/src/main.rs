@@ -77,6 +77,20 @@ fn connect_claude(app: tauri::AppHandle) -> Result<String, String> {
     studio::claude::connect(&folders, std::path::Path::new(bridge))
 }
 
+/// Show the folder that reference tracks go in.
+#[tauri::command]
+fn open_references() -> Result<String, String> {
+    let dir = studio::projects_dir()
+        .ok_or("cannot find your Documents folder")?
+        .join("references");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok("Put a WAV, FLAC or MP3 in the folder that opened.".into())
+}
+
 /// Tell the connector where this program is.
 fn remember_location() {
     if let (Ok(exe), Some(file)) = (std::env::current_exe(), studio::app_path_file()) {
@@ -117,7 +131,8 @@ fn main() {
             tool,
             set_control,
             picture,
-            connect_claude
+            connect_claude,
+            open_references
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
